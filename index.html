@@ -121,6 +121,15 @@
               </select>
               <span id="difficulty-description" aria-live="polite">8 bots max · standard tower pressure</span>
             </div>
+            <div class="touch-setting">
+              <label for="touch-mode">Touch controls</label>
+              <select id="touch-mode">
+                <option value="auto">Auto detect</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
+              <span>Phone controls use two sticks. Landscape recommended.</span>
+            </div>
           </div>
           <aside class="atlas-card briefing" aria-label="Sandbox regional atlas">
             <div class="atlas-header"><div><span class="atlas-kicker">Sandbox / Field atlas</span><h2>Regional overview</h2></div><span class="atlas-id">IV-07</span></div>
@@ -211,6 +220,27 @@
       <div class="modal-actions"><button id="arena-again-btn" class="button primary" type="button">Rematch</button><button id="arena-menu-btn" class="button ghost" type="button">Main menu</button></div>
     </div>
   </section>
+  <div id="touch-controls" class="touch-controls" aria-label="Touch game controls">
+    <div class="touch-stick touch-move" data-stick="move" aria-label="Movement joystick"><span class="stick-knob"></span><small>MOVE</small></div>
+    <div class="touch-stick touch-aim" data-stick="aim" aria-label="Aim and fire joystick"><span class="stick-knob"></span><small>AIM</small></div>
+    <button type="button" class="touch-fire" data-fire="solo" aria-label="Hold to fire">FIRE</button>
+    <div class="touch-actions">
+      <button type="button" data-action="weapon" aria-label="Next weapon">Next</button>
+      <button type="button" data-action="reload">Reload</button>
+      <button type="button" data-action="dash">Dash</button>
+      <button type="button" data-action="interact" class="touch-sandbox-action">Use</button>
+      <button type="button" data-action="map" class="touch-sandbox-action">Map</button>
+      <button type="button" data-action="track" class="touch-track">Track</button>
+      <button type="button" data-action="pause">Pause</button>
+    </div>
+    <div class="duel-touch">
+      <div class="touch-stick duel-stick" data-stick="duel0" aria-label="Player 1 movement and aim"><span class="stick-knob"></span><small>P1</small></div>
+      <div class="touch-stick duel-stick" data-stick="duel1" aria-label="Player 2 movement and aim"><span class="stick-knob"></span><small>P2</small></div>
+      <button type="button" class="touch-fire duel-fire-0" data-fire="0">P1 FIRE</button>
+      <button type="button" class="touch-fire duel-fire-1" data-fire="1">P2 FIRE</button>
+      <button type="button" class="duel-pause" data-action="pause">Pause</button>
+    </div>
+  </div>
   <button id="sound-toggle" class="sound-toggle" type="button" aria-label="Toggle sound"><span class="sound-icon" aria-hidden="true"></span>Audio <b id="sound-state">ON</b></button>
 </main>
 <script src="game.js"></script>

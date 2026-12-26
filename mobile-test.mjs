@@ -1,0 +1,74 @@
+import {spawn} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-first-run','--remote-debugging-port=9349','--user-data-dir='+join(tmpdir(),'iv-sandbox-'+Date.now()),pathToFileURL(join(process.cwd(),'index.html')).href+'?debug=1'],{stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try {
+ let pages;
+ for(let i=0;i<60;i++){try{pages=await (await fetch('http://127.0.0.1:9349/json/list')).json(); if(pages.some(p=>p.url.includes('index.html')))break;}catch{} await sleep(200);}
+ ws=new WebSocket(pages.find(p=>p.url.includes('index.html')).webSocketDebuggerUrl);
+ await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
+ let id=0;const pending=new Map();const errors=[];
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id)}};
+ const send=(method,params={})=>new Promise(r=>{pending.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
+ const evalJS=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true});if(r.result?.exceptionDetails)throw Error(JSON.stringify(r.result.exceptionDetails));return r.result?.result?.value};
+
+ await send('Runtime.enable');
+ await send('Page.enable');
+ await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await send('Page.reload');
+ await sleep(1300);
+ const check=async (expression,message)=>{if(!await evalJS(expression))throw Error(message)};
+ await check('document.body.classList.contains("touch-enabled")','Auto touch detection failed');
+ await evalJS('document.getElementById("sandbox-btn").click()'); await sleep(700);
+ await check('getComputedStyle(document.getElementById("touch-controls")).display==="block"','Touch controls hidden');
+ await evalJS('__IRON_VEIL__.setInvincible(true)');
+ const rect=async selector=>await evalJS('(()=>{const r=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}})()');
+ const move=await rect('[data-stick=move]'), aim=await rect('[data-stick=aim]');
+ const before=await evalJS('__IRON_VEIL__.snapshot()');
+ const touch=async(type,points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(p=>({x:p.x,y:p.y,id:p.id,radiusX:4,radiusY:4,force:1}))});
+ await touch('touchStart',[{x:move.x+25,y:move.y,id:1},{x:aim.x-24,y:aim.y-12,id:2}]);
+ await sleep(650);
+ let after=await evalJS('__IRON_VEIL__.snapshot()');
+ if(Math.hypot(after.player.x-before.player.x,after.player.y-before.player.y)<10)throw Error('Joystick movement failed');
+ if(after.player.mag>=before.player.mag)throw Error('Aim joystick firing failed');
+ await touch('touchEnd',[]);
+ await sleep(200);
+ const stopped=await evalJS('__IRON_VEIL__.snapshot()');
+ await sleep(450);
+ after=await evalJS('__IRON_VEIL__.snapshot()');
+ if(after.player.mag!==stopped.player.mag)throw Error('Fire stuck after release');
+ const action=async name=>{const r=await rect('[data-action='+name+']');await touch('touchStart',[{...r,id:3}]);await touch('touchEnd',[]);await sleep(200)};
+ await action('weapon');
+ await check('__IRON_VEIL__.snapshot().player.weapon==="smg"','Next weapon failed');
+ await action('map');
+ await check('__IRON_VEIL__.snapshot().state==="map"','Map failed');
+ await evalJS('document.getElementById("close-map-btn").click()');
+ await action('pause');
+ await check('__IRON_VEIL__.snapshot().state==="paused"','Pause failed');
+ await evalJS('document.getElementById("resume-btn").click()');
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+ await sleep(400);
+ await check('document.documentElement.scrollWidth<=innerWidth','Portrait overflow');
+ const shot=await send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+ 
+ if(process.env.IV_OUT && shot.result?.data) { const fs=await import('node:fs'); const path=await import('node:path'); fs.writeFileSync(path.join(process.env.IV_OUT,'phone-portrait.png'),Buffer.from(shot.result.data,'base64')); }
+ await evalJS('__IRON_VEIL__.startArena()');
+ await sleep(4800);
+ await check('getComputedStyle(document.querySelector(".duel-touch")).display==="block"','Duel touch controls hidden');
+ const duelStick=await rect('[data-stick=duel0]'), duelFire=await rect('[data-fire="0"]');
+ const duelBefore=await evalJS('__IRON_VEIL__.snapshot()');
+ await touch('touchStart',[{x:duelStick.x+22,y:duelStick.y,id:4},{...duelFire,id:5}]);
+ await sleep(650);
+ const duelAfter=await evalJS('__IRON_VEIL__.snapshot()');
+ await touch('touchEnd',[]);
+ if(Math.hypot(duelAfter.arena.players[0].x-duelBefore.arena.players[0].x,duelAfter.arena.players[0].y-duelBefore.arena.players[0].y)<5)throw Error('Duel stick failed');
+ const pauseRect=await rect('.duel-pause');
+ await touch('touchStart',[{...pauseRect,id:6}]); await touch('touchEnd',[]); await sleep(200);
+ await check('__IRON_VEIL__.snapshot().state==="paused"','Duel pause failed');
+ if(errors.length)throw Error(JSON.stringify(errors));
+ console.log('Phone auto-detection, multitouch movement and fire, release, weapon, map, pause and portrait passed.');
+} catch(e){console.error(e);process.exitCode=1} finally {ws?.close();chrome.kill()}

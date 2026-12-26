@@ -1404,6 +1404,102 @@
   const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false, inside: true };
 
   const keys = new Set();
+  let touchEnabled = false;
+  const touchInput = {
+    sticks: { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, duel0: { x: 0, y: 0 }, duel1: { x: 0, y: 0 } },
+    pointers: new Map(), fires: new Map(), aimAngle: null
+  };
+
+  function resetTouchInput() {
+    touchInput.pointers.clear();
+    touchInput.fires.clear();
+    touchInput.aimAngle = null;
+    for (const stick of Object.values(touchInput.sticks)) { stick.x = 0; stick.y = 0; }
+    document.querySelectorAll(".stick-knob").forEach(knob => knob.style.removeProperty("transform"));
+    document.querySelectorAll(".touch-controls .is-held").forEach(el => el.classList.remove("is-held"));
+  }
+
+  function bindTouchControls() {
+    const select = document.getElementById("touch-mode");
+    const coarse = window.matchMedia("(pointer: coarse)");
+    function applyMode() {
+      touchEnabled = select.value === "on" || (select.value === "auto" && (coarse.matches ||
+        (navigator.maxTouchPoints > 0 && window.matchMedia("(hover: none)").matches)));
+      document.body.classList.toggle("touch-enabled", touchEnabled);
+      resetTouchInput();
+    }
+    select.value = safeStorageGet("iron-veil-touch-mode", "auto");
+    if (!["auto", "on", "off"].includes(select.value)) select.value = "auto";
+    select.addEventListener("change", () => { safeStorageSet("iron-veil-touch-mode", select.value); applyMode(); });
+    if (coarse.addEventListener) coarse.addEventListener("change", applyMode);
+    applyMode();
+    document.querySelectorAll("[data-stick]").forEach(el => {
+      const name = el.dataset.stick;
+      function move(event) {
+        const p = touchInput.pointers.get(event.pointerId);
+        if (!p || p.el !== el) return;
+        event.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const dx = event.clientX - (rect.left + rect.width / 2);
+        const dy = event.clientY - (rect.top + rect.height / 2);
+        const radius = rect.width * 0.34 || 1;
+        const length = Math.hypot(dx, dy);
+        const magnitude = Math.min(1, length / radius);
+        const stick = touchInput.sticks[name];
+        stick.x = length > 0 ? dx / length * magnitude : 0;
+        stick.y = length > 0 ? dy / length * magnitude : 0;
+        if (magnitude < 0.12) { stick.x = 0; stick.y = 0; }
+        if (name === "aim" && magnitude >= 0.12) touchInput.aimAngle = Math.atan2(dy, dx);
+        el.querySelector(".stick-knob").style.transform =
+          "translate(" + (stick.x * radius) + "px," + (stick.y * radius) + "px)";
+      }
+      el.addEventListener("pointerdown", event => {
+        if (!touchEnabled || G.state !== "playing" || [...touchInput.pointers.values()].some(p => p.el === el)) return;
+        event.preventDefault();
+        touchInput.pointers.set(event.pointerId, { el, name });
+        el.setPointerCapture(event.pointerId);
+        el.classList.add("is-held");
+        move(event);
+      });
+      el.addEventListener("pointermove", move);
+      const release = event => {
+        const p = touchInput.pointers.get(event.pointerId);
+        if (!p || p.el !== el) return;
+        touchInput.pointers.delete(event.pointerId);
+        touchInput.sticks[name].x = 0; touchInput.sticks[name].y = 0;
+        el.querySelector(".stick-knob").style.removeProperty("transform");
+        el.classList.remove("is-held");
+      };
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => el.addEventListener(type, release));
+    });
+    document.querySelectorAll("[data-fire]").forEach(el => {
+      el.addEventListener("pointerdown", event => {
+        if (!touchEnabled || G.state !== "playing") return;
+        event.preventDefault(); el.setPointerCapture(event.pointerId);
+        touchInput.fires.set(event.pointerId, el.dataset.fire); el.classList.add("is-held");
+      });
+      const release = event => {
+        touchInput.fires.delete(event.pointerId); el.classList.remove("is-held");
+      };
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => el.addEventListener(type, release));
+    });
+    document.querySelectorAll("[data-action]").forEach(el => el.addEventListener("click", () => {
+      if (!touchEnabled || G.state !== "playing") return;
+      const action = el.dataset.action;
+      if (action === "pause") togglePause();
+      else if (G.mode === "arena") return;
+      else if (action === "reload") startReload();
+      else if (action === "dash") attemptDash();
+      else if (action === "interact") interactSandbox();
+      else if (action === "map" && G.mode === "sandbox") toggleRunMap();
+      else if (action === "track" && G.mode === "sandbox" && sandboxRun.extraction)
+        sandboxRun.trackExtraction = !sandboxRun.trackExtraction;
+      else if (action === "weapon" && player) {
+        selectWeapon(WEAPON_ORDER[(WEAPON_ORDER.indexOf(player.weapon) + 1) % WEAPON_ORDER.length]);
+      }
+    }));
+    window.addEventListener("blur", resetTouchInput);
+  }
 
 
 
@@ -3879,8 +3975,11 @@
     };
     const hintText = sandboxRun.extracting ? "Stay inside the extraction zone for 8s." :
       hints[mission.type] + (sandboxRun.extraction ? " Q switches tracking." : "");
+    document.getElementById("touch-controls").classList.toggle("has-extraction", Boolean(sandboxRun.extraction));
+    const displayHint = touchEnabled ? hintText.replaceAll("press E", "tap Use")
+      .replaceAll("Press E", "Tap Use").replace("Q switches tracking", "Track switches tracking") : hintText;
     const hint = document.getElementById("sandbox-hint");
-    if (hint.textContent !== hintText) hint.textContent = hintText;
+    if (hint.textContent !== displayHint) hint.textContent = displayHint;
     const region = sandboxRegion(player.x, player.y).name;
     const regionEl = document.getElementById("sandbox-region-label");
     regionEl.textContent = region;
@@ -4364,6 +4463,7 @@
 
   function bindEvents() {
     bindConsoleUI();
+    bindTouchControls();
 
     window.addEventListener("resize", resizeCanvas);
 
@@ -4597,6 +4697,7 @@
     // prevents the browser from generating compatibility mouse events.
 
     window.addEventListener("pointermove", (event) => {
+      if (touchEnabled && event.pointerType === "touch") return;
 
       if (firingPointer !== null && event.pointerId !== firingPointer) return;
 
@@ -4625,6 +4726,8 @@
 
 
     canvas.addEventListener("pointerdown", (event) => {
+      if (touchEnabled && event.pointerType === "touch") return;
+      touchInput.aimAngle = null;
 
       if (event.button !== 0 || firingPointer !== null) return;
 
@@ -4932,6 +5035,8 @@
 
     }
 
+    if (touchEnabled && (touchInput.sticks.move.x || touchInput.sticks.move.y))
+      return { ...touchInput.sticks.move };
     return { x, y };
 
   }
@@ -5226,9 +5331,14 @@
 
 
 
-    const targetAim = Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
-
-    if (Math.hypot(worldMouse.x - player.x, worldMouse.y - player.y) > 4) {
+    if (touchEnabled && touchInput.aimAngle !== null) {
+      mouse.x = player.x - camera.x + Math.cos(touchInput.aimAngle) * 120;
+      mouse.y = player.y - camera.y + Math.sin(touchInput.aimAngle) * 120;
+      mouse.inside = true;
+    }
+    const targetAim = touchEnabled && touchInput.aimAngle !== null
+      ? touchInput.aimAngle : Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
+    if ((touchEnabled && touchInput.aimAngle !== null) || Math.hypot(worldMouse.x - player.x, worldMouse.y - player.y) > 4) {
 
       player.aim += angleDiff(targetAim, player.aim) * (1 - Math.exp(-32 * dt));
 
@@ -5318,8 +5428,9 @@
 
 
 
-    if (mouse.down && !G.end) {
-
+    const touchFiring = touchEnabled && (touchInput.fires.size > 0 ||
+      Math.hypot(touchInput.sticks.aim.x, touchInput.sticks.aim.y) > 0.12);
+    if ((mouse.down || touchFiring) && !G.end) {
       tryFire();
 
     }
@@ -7327,6 +7438,8 @@
 
     }
 
+    const stick = touchInput.sticks["duel" + player.id];
+    if (touchEnabled && (stick.x || stick.y)) return { ...stick };
     return { x, y };
 
   }
@@ -8347,7 +8460,8 @@
 
 
 
-    const firing = player.def.keys.fire.some((code) => keys.has(code));
+    const firing = player.def.keys.fire.some((code) => keys.has(code)) ||
+      (touchEnabled && [...touchInput.fires.values()].includes(String(player.id)));
 
     if (player.weaponMode === "laser") {
 
@@ -14236,6 +14350,8 @@
 
 
   function frame(now) {
+    if (touchEnabled && G.state !== "playing" &&
+        (touchInput.pointers.size || touchInput.fires.size || touchInput.aimAngle !== null)) resetTouchInput();
 
     const dt = Math.min(Math.max((now - lastFrame) / 1000, 0), 0.033);
 

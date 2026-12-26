@@ -2360,3 +2360,118 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 .power-guide dt { color: #d9eee3; font-size: 14px; font-weight: 700; }
 .power-guide dd { margin: 3px 0 0; color: #aabdb5; font-size: 13px; line-height: 1.4; }
 .power-guide summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+
+/* Touch controls */
+.touch-setting {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  margin-top: 10px; color: #cadbd3; font: 600 10px var(--mono);
+}
+.touch-setting select {
+  color: var(--ink); background: #15221f; border: 1px solid #486358;
+  border-radius: 5px; padding: 7px 10px; font: inherit;
+}
+.touch-setting span { color: var(--muted); font-weight: 400; }
+.touch-controls { display: none; }
+.touch-enabled.is-playing .touch-controls {
+  display: block; position: fixed; inset: 0; z-index: 35; pointer-events: none;
+  --stick-size: clamp(76px, 23vmin, 112px);
+  --edge-left: max(12px, env(safe-area-inset-left));
+  --edge-right: max(12px, env(safe-area-inset-right));
+  --edge-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.touch-controls .touch-stick, .touch-controls button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.touch-stick {
+  position: absolute; bottom: var(--edge-bottom); width: var(--stick-size); height: var(--stick-size);
+  border: 2px solid #8ae8d080; border-radius: 50%; background: #1023229e;
+  box-shadow: inset 0 0 0 8px #10232255; display: grid; place-items: center;
+}
+.touch-move, .duel-stick[data-stick="duel0"] { left: var(--edge-left); }
+.touch-aim, .duel-stick[data-stick="duel1"] { right: var(--edge-right); }
+.stick-knob {
+  width: 38%; height: 38%; border: 1px solid #a9ffe5; border-radius: 50%;
+  background: #4cae93b3; box-shadow: 0 0 12px #66f3cf44; pointer-events: none;
+}
+.touch-stick small {
+  position: absolute; bottom: 8%; color: #d5f8e9; font: 700 9px var(--mono); pointer-events: none;
+}
+.touch-stick.is-held, .touch-controls button.is-held { border-color: #d0ffec; background: #20483bcf; }
+.touch-controls button {
+  color: #e4f8ee; background: #132622dc; border: 1px solid #709587;
+  border-radius: 8px; min-width: 42px; min-height: 42px; font: 700 11px var(--mono);
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-controls .touch-fire {
+  position: absolute; right: var(--edge-right); bottom: calc(var(--edge-bottom) + var(--stick-size) + 9px);
+  width: 54px; height: 46px; border-color: #e4a471; background: #402b20df; color: #ffe2bf;
+}
+.touch-actions {
+  position: absolute; bottom: var(--edge-bottom); left: 50%; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(6, auto); gap: 5px; pointer-events: none;
+}
+.touch-actions button { padding: 4px 7px; }
+.touch-sandbox-action { display: none; }
+.is-sandbox .touch-sandbox-action { display: inline-block; }
+.touch-enabled.is-playing:not(.is-arena) .hud-bottom { padding: 0; }
+.touch-enabled.is-playing:not(.is-arena) .hud-help { display: none; }
+.touch-enabled.is-playing:not(.is-arena) .hud-top {
+  display: block; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+}
+.touch-enabled.is-playing:not(.is-arena) .vitals-panel { width: 45%; padding: 7px 9px; }
+.touch-enabled.is-playing:not(.is-arena) .vitals-panel .panel-head { font-size: 8px; margin-bottom: 3px; }
+.touch-enabled.is-playing:not(.is-arena) .hp-line { gap: 5px; min-height: 0; }
+.touch-enabled.is-playing:not(.is-arena) .big-stat { font-size: 25px; }
+.touch-enabled.is-playing:not(.is-arena) .dash-line { margin-top: 3px; }
+.touch-enabled.is-playing:not(.is-arena) .stats-panel { display: none; }
+.touch-enabled.is-playing:not(.is-arena) .objective-panel {
+  margin: 6px auto 0; width: 100%; max-width: none; padding: 5px 9px;
+}
+.touch-enabled.is-playing:not(.is-arena) .objective-panel .panel-head { font-size: 9px; margin-bottom: 2px; }
+.touch-enabled.is-playing:not(.is-arena) .obj-title { display: block; font-size: 11px; margin-bottom: 3px; letter-spacing: .07em; }
+.touch-enabled.is-playing:not(.is-arena) .tower-pips { margin-top: 3px; }
+.touch-enabled.is-playing:not(.is-arena) .tower-pip { padding: 3px 5px; }
+.touch-enabled.is-playing:not(.is-arena) .sandbox-status { margin-top: 3px; }
+.touch-enabled.is-playing:not(.is-arena) .sandbox-hint { margin-top: 3px; font-size: 10px; }
+.touch-enabled.is-playing:not(.is-arena) .weapon-panel {
+  position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+  width: 45%; max-width: 210px; padding: 7px 9px; pointer-events: none;
+}
+.touch-enabled.is-playing:not(.is-arena) .weapon-panel .panel-head { font-size: 8px; margin-bottom: 0; gap: 4px; }
+.touch-enabled.is-playing:not(.is-arena) .weapon-panel #weapon-name { font-size: 9px; }
+.touch-enabled.is-playing:not(.is-arena) .ammo-line { min-height: 0; gap: 4px; }
+.touch-enabled.is-playing:not(.is-arena) .ammo-line b { font-size: 24px; }
+.touch-enabled.is-playing:not(.is-arena) .weapon-slots,
+.touch-enabled.is-playing:not(.is-arena) .reload-bar { display: none; }
+.touch-enabled.is-playing .sound-toggle { display: none; }
+.duel-touch { display: none; }
+.is-arena .touch-move, .is-arena .touch-aim, .is-arena .touch-controls > .touch-fire,
+.is-arena .touch-actions { display: none; }
+.is-arena .duel-touch { display: block; }
+.is-arena .duel-fire-0 { left: var(--edge-left); right: auto; }
+.is-arena .duel-pause {
+  position: absolute; left: 50%; bottom: var(--edge-bottom); transform: translateX(-50%);
+}
+.touch-enabled.is-playing.is-arena .arena-top {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px;
+  padding: max(8px, env(safe-area-inset-top)) 10px 0;
+}
+.touch-enabled.is-playing.is-arena .duelist-card { padding: 6px 8px; }
+.touch-enabled.is-playing.is-arena .duelist-keys,
+.touch-enabled.is-playing.is-arena .arena-bottom { display: none; }
+.touch-enabled.is-playing.is-arena .arena-center { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+.touch-enabled.is-playing.is-arena .arena-kicker { display: none; }
+@media (max-width: 550px) {
+  .touch-enabled.is-playing .touch-controls { --stick-size: clamp(68px, 21vw, 94px); }
+  .touch-actions { grid-template-columns: repeat(3, auto); gap: 4px; }
+  .touch-actions button { min-width: 38px; min-height: 38px; padding: 3px 4px; font-size: 9px; }
+  .touch-controls .touch-fire { width: 48px; height: 40px; min-height: 40px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .touch-enabled.is-playing .touch-controls { --stick-size: clamp(68px, 21vh, 96px); }
+  .touch-enabled.is-playing:not(.is-arena) .objective-panel { max-width: 330px; margin-top: 3px; }
+  .touch-enabled.is-playing:not(.is-arena) .vitals-panel,
+  .touch-enabled.is-playing:not(.is-arena) .weapon-panel { width: 25%; }
+  .touch-actions button { min-height: 38px; min-width: 38px; }
+}
+
+.touch-track { display: none; }
+.is-sandbox .has-extraction .touch-track { display: inline-block; }
