@@ -1,0 +1,9 @@
+# Generated browser test screenshots
+preview-*.png
+screenshot-*.png
+
+# Local unused vendor bundle
+peerjs.min.js
+
+__pycache__/
+*.pyc
