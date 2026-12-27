@@ -2658,7 +2658,7 @@
 
   function inCentralRegion(x, y) {
     const r = CENTRAL_REGION;
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    return window.AssaultTerrain.shieldDistance((x-r.x)/r.w,(y-r.y)/r.h) >= 0;
   }
 
   function sandboxRegion(x, y) {
@@ -3380,6 +3380,10 @@
 
     };
 
+    if (window.AssaultTerrain) {
+      const points=[[.21,.22],[.78,.22],[.21,.78],[.78,.78],[.5,.504]];
+      points.forEach(([x,y],i)=>window.AssaultTerrain.drawSymbol(c,i,x*map.width,y*map.height,30));
+    }
     for (const tower of towers) if (tower.alive) dot(tower, TOWER_VARIANTS[tower.variant].color, 5);
 
     const mission = sandboxRun.mission;
@@ -13792,11 +13796,11 @@
   function drawRegionalTerrain(region, time) {
     const r = region, c = CENTRAL_REGION;
     context.save();
-    context.beginPath(); context.rect(r.x, r.y, r.w, r.h); context.clip();
+    context.beginPath(); if(r===c) window.AssaultTerrain.shieldPath(context,r.x,r.y,r.w,r.h); else context.rect(r.x,r.y,r.w,r.h); context.clip();
     // Cut the central area out of each outer region.
     if (r !== c) {
       context.beginPath(); context.rect(0, 0, WORLD.w, WORLD.h);
-      context.rect(c.x, c.y, c.w, c.h); context.clip("evenodd");
+      window.AssaultTerrain.shieldPath(context,c.x,c.y,c.w,c.h); context.clip("evenodd");
     }
     const fills = { F: "rgba(116,38,19,.27)", S: "rgba(139,183,211,.23)",
       D: "rgba(148,105,46,.24)", M: "rgba(90,83,112,.22)", C: "rgba(113,29,39,.12)" };
@@ -13847,13 +13851,13 @@
       }
     }
     context.strokeStyle = hexToRgba(r.color, .65); context.lineWidth = 3;
-    context.setLineDash([14, 12]); context.strokeRect(r.x+2,r.y+2,r.w-4,r.h-4);
+    context.setLineDash([14, 12]); if(r===c){context.beginPath();window.AssaultTerrain.shieldPath(context,r.x,r.y,r.w,r.h);context.stroke();} else context.strokeRect(r.x+2,r.y+2,r.w-4,r.h-4);
     context.restore();
   }
 
   function drawIndustrialFloor(time) {
     const r = CENTRAL_REGION, step = 96;
-    context.save(); context.beginPath(); context.rect(r.x,r.y,r.w,r.h); context.clip();
+    context.save(); context.beginPath(); window.AssaultTerrain.shieldPath(context,r.x,r.y,r.w,r.h); context.clip();
     const x0 = Math.max(r.x,Math.floor(camera.x/step)*step);
     const y0 = Math.max(r.y,Math.floor(camera.y/step)*step);
     const x1 = Math.min(r.x+r.w,camera.x+view.w+step);
