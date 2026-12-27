@@ -5590,8 +5590,12 @@
 
 
 
-    if (state.mag <= 0) {
-      if (player.weapon !== loadout[0]) selectWeapon(loadout[0]);
+    if (state.mag === 0) {
+      const current = loadout.indexOf(player.weapon);
+      const next = Array.from({length: loadout.length - 1}, (_, i) =>
+        loadout[(current + i + 1) % loadout.length]
+      ).find(key => player.weapons[key].mag > 0);
+      if (next) selectWeapon(next);
       else if (state.reserve === Infinity || state.reserve > 0) startReload();
     }
 

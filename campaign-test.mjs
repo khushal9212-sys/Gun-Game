@@ -24,6 +24,18 @@ try {
  await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit4',key:'4'});
  await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit4',key:'4'});
  if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!==slots[0].key)throw Error('Unequipped slot selected');
+ await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
+ let fired=await evalJS('__IRON_VEIL__.snapshot()');
+ if(fired.player.weapon!==slots[1].key)throw Error('Last round did not switch to next gun');
+ await sleep(250);
+ await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
+ fired=await evalJS('__IRON_VEIL__.snapshot()');
+ if(fired.player.weapon!==slots[2].key)throw Error('Second gun did not switch on zero');
+ await sleep(250);
+ await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
+ fired=await evalJS('__IRON_VEIL__.snapshot()');
+ if(fired.player.weapon!==slots[2].key)throw Error('Switched to an empty gun');
+ await evalJS('__IRON_VEIL__.start(); __IRON_VEIL__.setInvincible(true)');
  const initial=await get();
  if(initial.region!=='Frostgrave'||initial.loadout.length!==3)throw Error('Initial campaign '+JSON.stringify(initial));
  for(let stage=0;stage<5;stage++){
