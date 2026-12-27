@@ -145,7 +145,7 @@ Move the mouse to aim freely. Hold the left mouse button to fire and use the whe
 
 - Tab opens the world map and shows equipped items and active set bonuses. Choose equipment after missions or when collecting equipment caches. Weapon, armor and utility slots offer tradeoffs. Two matching items activate a set bonus.
 
-- Ashfall causes lingering burn damage, Frostgrave reduces movement speed, Dune increases shot spread, and Ironspine contains dense rock obstacles. The Ground Zero has no terrain penalty and attracts more enemies. Effects apply throughout each region. Landmarks and terminals activate automatically when approached.
+- Ashfall builds weapon heat and jams switching until you cool down outside. Frostgrave reduces movement speed, Dune adds fog and increases shot spread, and Ironspine contains dense rock obstacles. Ground Zero attracts more enemies. Effects apply throughout each region. Landmarks and terminals activate automatically when approached.
 
 - Bots deploy in visible groups, share recent sightings, patrol mission areas and choose different positions by role. They replan when stuck and adjust their approach when they detect repeated player routes. Heavy bots have marked weak points.
 
@@ -195,3 +195,7 @@ Random pickups include shields, support drones, lasers and bomb drops. Shields a
 Run `node powers-test.mjs` to verify the sandbox power pickups.
 
 Run `node mobile-test.mjs` to check phone touch controls with Chrome emulation.
+
+## Tower Assault campaign
+
+Complete five finite missions across changing regions. Disable the towers, then activate or hold the marked relays. Choose campaign difficulty and customize three carried weapons from the main menu. Destructible crates drop ammo for the equipped loadout.

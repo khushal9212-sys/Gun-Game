@@ -2716,3 +2716,12 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 .rank-outline { fill:#27151a; stroke:currentColor; stroke-width:1.5; }
 .chip-rank { display:inline-flex; align-items:center; gap:4px; }
 .chip-rank .rank-badge { width:17px; height:17px; }
+
+.loadout-config { margin:12px 0; color:#ddd; font:700 12px monospace; }
+.loadout-config summary { cursor:pointer; color:#ff7884; }
+#loadout-selectors { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+#loadout-selectors label { display:grid; gap:4px; }
+#loadout-selectors select { background:#171717; color:#eee; border:1px solid #555; border-radius:4px; padding:6px; }
+.heat-status { color:#ff8760; font:700 11px monospace; margin:4px 0; }
+#campaign-region { color:#ff8790; font:700 10px monospace; }
+.is-sandbox #campaign-region { display:none; }

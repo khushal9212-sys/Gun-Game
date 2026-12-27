@@ -30,11 +30,11 @@ try {
    if(new Set(goals).size>=2)break;
  }
  if(new Set(goals).size<2)throw Error('Squad goals did not diversify '+JSON.stringify({enemies:snap.enemyList,errors}));
- await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit6',key:'6'});
- await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit6',key:'6'});
+ await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit3',key:'3'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit3',key:'3'});
  await evalJS('__IRON_VEIL__.damageTower(0, 10000)');
  snap=await evalJS('__IRON_VEIL__.snapshot()');
- if(snap.player.weapon!=='arc'||snap.towers[0].alive||!snap.sandbox.pickups.some(p=>p.type==='cache'))throw Error('Switch or loot failure');
+ if(snap.player.weapon!=='shotgun'||snap.towers[0].alive||!snap.sandbox.pickups.some(p=>p.type==='cache'))throw Error('Switch or loot failure');
  await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Escape',key:'Escape'});
  await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Escape',key:'Escape'});
  snap=await evalJS('__IRON_VEIL__.snapshot()');if(snap.state!=='paused')throw Error('Pause failed');
@@ -128,17 +128,17 @@ try {
    await sleep(180);
    const region=(await evalJS('__IRON_VEIL__.snapshot()')).sandbox.run;
    if(region.region!==name)throw Error('Region mismatch: '+JSON.stringify(region));
-   if(name==='Ground Zero' && region.burnTime<=0)throw Error('Burn did not linger');
+
    if(name==='Ironspine' && region.rocks<10)throw Error('Mountain obstacles missing');
  }
  await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
  const empty=await evalJS('__IRON_VEIL__.snapshot()');
  if(empty.player.weapon!=='pistol')throw Error('Empty magazine did not switch to first weapon');
- await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit7',key:'7'});
- await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit7',key:'7'});
+ await evalJS("(()=>{const s=document.querySelectorAll('#loadout-selectors select');s[1].value='echo';s[1].dispatchEvent(new Event('change'));s[2].value='comet';s[2].dispatchEvent(new Event('change'));})()");
+ await evalJS('__IRON_VEIL__.startSandbox(); __IRON_VEIL__.setInvincible(true)');
+ await key('Digit2','2');
  if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='echo')throw Error('Echo missing');
- await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit8',key:'8'});
- await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit8',key:'8'});
+ await key('Digit3','3');
  if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='comet')throw Error('Comet missing');
  await evalJS('__IRON_VEIL__.damageTower(6, 100000)');
  if((await evalJS('__IRON_VEIL__.snapshot()')).towers[6].alive)throw Error('Boss did not fall');
@@ -148,7 +148,7 @@ try {
  await evalJS('__IRON_VEIL__.finishSandbox()');
  await evalJS("document.querySelector('#run-actions button').click()");
  if(!(await evalJS('__IRON_VEIL__.career()')).supply)throw Error('Crate reward missing');
- console.log('All five regions, lingering burn, mountain obstacles and automatic weapon switch passed.');
+ console.log('All five regions, mountain obstacles, loadout and automatic weapon switch passed.');
  console.log('Free mouse aim, held fire and wheel switching passed.');
  console.log('Weapon switch, loot, pause, restart, redeploy and spawning passed. Exceptions:',errors.length);
  if(errors.length)process.exitCode=1;

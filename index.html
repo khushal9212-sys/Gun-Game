@@ -33,7 +33,8 @@
         <div class="dash-line"><span class="micro-label">Dash</span><div class="bar dash-bar"><i id="dash-fill"></i></div><span class="key-inline">Shift</span></div>
       </section>
       <section class="objective-panel">
-        <div class="panel-head"><span>Primary objective</span><span id="tower-counter">3 / 3</span><span id="sandbox-region-label" class="is-hidden"></span></div>
+        <div class="panel-head"><span>Primary objective</span><span id="tower-counter">3 / 3</span><span id="sandbox-region-label" class="is-hidden"></span><span id="campaign-region"></span></div>
+        <div id="heat-status" class="heat-status is-hidden"></div>
         <div class="obj-title">DESTROY THE WATCHTOWERS</div>
         <div id="sandbox-status" class="sandbox-status is-hidden" aria-live="off"></div>
         <div id="sandbox-hint" class="sandbox-hint is-hidden"></div>
@@ -69,7 +70,7 @@
         <button id="controls-toggle" class="hud-help-toggle" type="button" aria-expanded="false" aria-controls="controls-panel"><kbd>H</kbd> Controls</button>
         <div id="controls-panel" class="control-strip is-hidden">
           <span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Aim</span><span><kbd>LMB</kbd> Hold fire</span><span><kbd>Wheel</kbd> Weapon</span>
-          <span><kbd>R</kbd> Reload</span><span><kbd>1-8</kbd> Weapon</span><span><kbd>Shift</kbd> Dash</span>
+          <span><kbd>R</kbd> Reload</span><span><kbd>1-3</kbd> Weapon</span><span><kbd>Shift</kbd> Dash</span>
           <span>Auto interact</span><span><kbd>Tab</kbd> Map</span><span><kbd>Q</kbd> Track</span><span><kbd>Esc</kbd> Pause</span>
         </div>
       </div>
@@ -119,7 +120,7 @@
             <div class="operation-list">
               <button id="start-btn" class="operation-card operation-campaign" type="button">
                 <span class="operation-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 26h18M10 26V13l6-5 6 5v13M13 17h6M13 21h6M16 8V4"/></svg></span>
-                <span class="operation-copy"><b>Tower Assault</b><small>Campaign · Solo</small></span>
+                <span class="operation-copy"><b>Tower Assault</b><small>5 missions · Solo</small></span>
                 <span class="operation-arrow" aria-hidden="true">→</span>
               </button>
               <button id="sandbox-btn" class="operation-card operation-sandbox" type="button">
@@ -133,6 +134,11 @@
                 <span class="operation-arrow" aria-hidden="true">→</span>
               </button>
             </div>
+            <div class="difficulty-control">
+              <label for="campaign-difficulty">Tower Assault difficulty</label>
+              <select id="campaign-difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+            </div>
+            <details class="loadout-config"><summary>Customize 3-slot loadout</summary><div id="loadout-selectors"></div></details>
             <div class="difficulty-control">
               <label for="difficulty-select">Sandbox difficulty</label>
               <select id="difficulty-select">
@@ -156,8 +162,8 @@
               <button type="button" data-region="central" aria-pressed="false"><i></i>Ground Zero</button>
             </div>
             <div class="region-detail" aria-live="polite">
-              <div class="region-detail-head"><b id="region-name">Ashfall</b><span id="region-tag" class="region-tag">Burn damage</span></div>
-              <p id="region-description">Heat damages you throughout the region. Burning continues for 4 seconds after leaving.</p>
+              <div class="region-detail-head"><b id="region-name">Ashfall</b><span id="region-tag" class="region-tag">Heat jam</span></div>
+              <p id="region-description">Heat builds while you stay. After 4 seconds your weapon jams and switching locks until you cool down outside.</p>
             </div>
             <details class="bot-guide">
               <summary><span>Bot field guide</span><small>06 types</small></summary>

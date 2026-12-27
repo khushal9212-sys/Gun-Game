@@ -381,6 +381,223 @@
 
 
 
+  const LOADOUT_KEY = "assault-protocol-loadout-v1";
+  let loadout = ["pistol","smg","shotgun"];
+  try {
+    const saved=JSON.parse(safeStorageGet(LOADOUT_KEY,"null"));
+    if(Array.isArray(saved) && saved.length===3 && new Set(saved).size===3 && saved.every(k=>WEAPONS[k])) loadout=saved;
+  } catch(error) {}
+  const CAMPAIGN_STAGES = [
+    {region:1,objective:"hold",seconds:3,name:"Frost Relay"},
+    {region:2,objective:"visit",name:"Sand Relay"},
+    {region:0,objective:"hold",seconds:5,name:"Ember Relay"},
+    {region:3,objective:"visit",name:"Summit Relay"},
+    {region:4,objective:"hold",seconds:8,name:"Citadel Relay"}
+  ];
+  let campaignStage=0, campaignMission=null, campaignDifficulty="normal", regionHeat=0, regionJammed=false;
+  function currentTerrain() {
+    if(G.mode==="sandbox") return sandboxRegion(player.x,player.y);
+    if(G.mode==="campaign") {
+      const index=CAMPAIGN_STAGES[campaignStage].region;
+      return index===4 ? CENTRAL_REGION : SANDBOX_REGIONS[index];
+    }
+    return null;
+  }
+  function updateLoadoutUI() {
+    const slots=Array.from(document.querySelectorAll(".slot[data-weapon]"));
+    for(const el of slots) {
+      const index=loadout.indexOf(el.dataset.weapon);
+      el.classList.toggle("is-hidden",index<0);
+      if(index>=0) { el.querySelector("kbd").textContent=String(index+1);el.style.order=String(index); }
+    }
+  }
+  function bindLoadout() {
+    const holder=document.getElementById("loadout-selectors");
+    if(!holder) return;
+    const selects=[];
+    for(let i=0;i<3;i++){
+      const label=document.createElement("label");label.textContent="Slot "+(i+1);
+      const select=document.createElement("select");
+      for(const key of WEAPON_ORDER) {const opt=document.createElement("option");opt.value=key;opt.textContent=WEAPONS[key].name;select.append(opt);}
+      select.value=loadout[i];label.append(select);holder.append(label);selects.push(select);
+      select.addEventListener("change",()=>{
+        const old=loadout[i], key=select.value, other=loadout.indexOf(key);
+        if(other>=0 && other!==i){loadout[other]=old;selects[other].value=old;}
+        loadout[i]=key;safeStorageSet(LOADOUT_KEY,JSON.stringify(loadout));updateLoadoutUI();
+      });
+    }
+    updateLoadoutUI();
+  }
+  function updateTerrainEffects(dt) {
+    if(!player || !["campaign","sandbox"].includes(G.mode)) return;
+    const region=currentTerrain();
+    if(region?.pattern==="F") regionHeat=Math.min(5,regionHeat+dt*(G.mode==="sandbox" && sandboxRun?.regionEventTime>0 ? 1.5 : 1));
+    else regionHeat=Math.max(0,regionHeat-dt*1.5);
+    const wasJammed=regionJammed;
+    if(regionHeat>=4) regionJammed=true;
+    if(regionHeat<=1) regionJammed=false;
+    if(regionJammed && !wasJammed) {player.reloadTimer=0;announce("HEAT JAM","LEAVE ASHFALL TO COOL AND SWITCH","danger");}
+    if(!regionJammed && wasJammed) announce("SYSTEM COOLED","WEAPON CONTROLS RESTORED","teal");
+    const el=document.getElementById("heat-status");
+    if(el) {
+      el.classList.toggle("is-hidden",regionHeat<=0);
+      el.textContent=regionJammed?"HEAT JAM · EXIT TO COOL":"HEAT "+Math.ceil(regionHeat/4*100)+"%";
+    }
+  }
+  function setupCampaignStage() {
+    const stage=CAMPAIGN_STAGES[campaignStage];
+    campaignMission={progress:0,visits:0,ready:false};
+    regionHeat=0;regionJammed=false;
+    const difficulty={easy:.8,normal:1,hard:1.25}[campaignDifficulty]||1;
+    for(const tower of towers) {
+      if(campaignStage%2) tower.x=WORLD.w-tower.x;
+      if(campaignStage>=2 && campaignStage%3===2) tower.y=WORLD.h-tower.y;
+      tower.maxHp=tower.hp=Math.round(TOWER_MAX_HP*(1+campaignStage*.17)*difficulty);
+    }
+    if(campaignStage===CAMPAIGN_STAGES.length-1) {
+      const boss=towers[2]; let point={x:1800,y:960};
+      for(let n=0;n<40 && circleBlocked(point.x,point.y,95);n++){
+        const a=n*2.399;point={x:1800+Math.cos(a)*(n+1)*9,y:960+Math.sin(a)*(n+1)*9};
+      }
+      boss.x=point.x;boss.y=point.y;boss.radius=82;boss.variant="boss";
+      boss.maxHp=boss.hp=Math.round(boss.maxHp*1.6);boss.cycle=0;
+    }
+    if(campaignStage>0) {
+      for(let i=0;i<28+campaignStage*8;i++){
+        const x=120+((i*397+campaignStage*131)%3300),y=120+((i*263+campaignStage*193)%2240);
+        const w=stage.region===3?48:stage.region===2?70:100,h=stage.region===3?48:24;
+        if(distance(x,y,SPAWN.x,SPAWN.y)<180 || circleBlocked(x+w/2,y+h/2,Math.max(w,h)/2+15)) continue;
+        walls.push({x,y,w,h,kind:"concrete",alive:true,hp:Infinity,maxHp:Infinity,cracks:[]});
+      }
+    }
+    navGrid=null;
+    sandboxHazards=[];sandboxFireFields=[];
+    campaignMission.points=[findFreeNear({x:2520,y:1250},0,160),findFreeNear({x:1100,y:780},0,160)];
+    updateTowerPips();
+    announce("MISSION "+padNumber(campaignStage+1)+" // "+stage.name.toUpperCase(),
+      currentTerrain().name.toUpperCase()+" // DISABLE THE TOWERS", "amber");
+  }
+  function campaignPoint(index=0) {
+    return campaignMission?.points?.[index];
+  }
+  function updateCampaignMission(dt) {
+    if(G.mode!=="campaign" || !campaignMission || G.end) return;
+    const m=campaignMission, stage=CAMPAIGN_STAGES[campaignStage];
+    const remaining=towers.filter(t=>t.alive).length;
+    if(remaining) return;
+    if(!m.ready){m.ready=true;announce("TOWERS OFFLINE","COMPLETE THE RELAY OBJECTIVE","amber");}
+    const point=campaignPoint(m.visits);
+    if(stage.objective==="visit") {
+      if(point && distance(player.x,player.y,point.x,point.y)<75){
+        m.visits++; if(m.visits>=2) completeCampaignStage();
+        else announce("RELAY ONLINE","REACH THE SECOND RELAY","teal");
+      }
+    } else {
+      m.progress=distance(player.x,player.y,point.x,point.y)<85 ? m.progress+dt : 0;
+      if(m.progress>=stage.seconds) completeCampaignStage();
+    }
+  }
+  function updateCampaignHud() {
+    if(G.mode!=="campaign" || !campaignMission) return;
+    const stage=CAMPAIGN_STAGES[campaignStage], m=campaignMission;
+    const title=document.querySelector(".obj-title");
+    const task=!m.ready?"DISABLE THE WATCHTOWERS":stage.objective==="visit"
+      ? "ACTIVATE RELAYS "+m.visits+"/2" : "HOLD RELAY "+Math.floor(m.progress)+"/"+stage.seconds+"s";
+    title.textContent="MISSION "+padNumber(campaignStage+1)+" / 05 · "+task;
+    const region=document.getElementById("campaign-region");
+    if(region) region.textContent=currentTerrain().name+" · "+campaignDifficulty.toUpperCase();
+  }
+  function drawCampaignGuidance() {
+    if(G.mode!=="campaign" || !campaignMission || !campaignMission.ready || G.state!=="playing") return;
+    const p=campaignPoint(campaignMission.visits);
+    if(!p) return;
+    context.save();context.strokeStyle="#ffd078";context.fillStyle="rgba(255,190,90,.13)";
+    context.lineWidth=3;context.setLineDash([8,5]);context.beginPath();
+    context.arc(p.x,p.y,78,0,TAU);context.fill();context.stroke();context.setLineDash([]);
+    context.fillStyle="#ffd078";context.font="700 15px monospace";context.textAlign="center";
+    context.fillText("RELAY",p.x,p.y-90);context.restore();
+  }
+
+  function updateCampaignTowers(dt) {
+    const difficulty={easy:.8,normal:1,hard:1.2}[campaignDifficulty]||1;
+    for(let i=0;i<towers.length;i++){
+      const t=towers[i]; if(!t.alive) continue;
+      t.recoil=Math.max(0,t.recoil-dt*6);
+      if(t.variant==="boss" && t.hp<t.maxHp*.5 && !t.enraged){
+        t.enraged=true;announce("CITADEL PHASE II","OVERLORD SYSTEMS ACCELERATED","danger");
+      }
+      const d=distance(t.x,t.y,player.x,player.y), visible=d<950 && lineOfSight(t.x,t.y,player.x,player.y);
+      t.hasLos=visible;
+      const aim=Math.atan2(player.y-t.y,player.x-t.x);
+      t.angle=turnToward(t.angle,aim,dt*(2.2+campaignStage*.15));
+      t.fireTimer-=dt;
+      if(t.phase==="charge"){
+        t.phaseTimer-=dt;
+        if(t.phaseTimer<=0){
+          const attack=t.variant==="boss" ? ["fire","air","swarm"][t.cycle++%3] : i===1?"air":"fire";
+          if(attack==="swarm") {
+            const p=findFreeNear({x:t.x+110,y:t.y},15,65);
+            if(enemies.filter(e=>!e.dead).length<16)
+              for(let n=0;n<3;n++) spawnEnemy(n===0?"brute":"scout",findFreeNear(p,10,45));
+          } else {
+            sandboxHazards.push({x:t.lockX,y:t.lockY,radius:attack==="air"?125:80,timer:1.25,max:1.25,
+              damage:(attack==="air"?20:9)*difficulty,type:attack});
+          }
+          t.phase="exposed";t.phaseTimer=2;t.recoil=1;
+          Sound.towerShot();
+        }
+      } else if(t.phase==="exposed"){
+        t.phaseTimer-=dt;if(t.phaseTimer<=0){t.phase="ready";t.fireTimer=(t.enraged?1.5:2.5)/difficulty;}
+      } else if(visible && t.fireTimer<=0){
+        if(campaignStage>=1 && (i<2 || t.variant==="boss")){
+          t.phase="charge";t.phaseTimer=t.enraged ? .85 : 1.2;t.lockX=player.x;t.lockY=player.y;t.lockAngle=aim;
+          Sound.towerWarning(i===1?"air":"fire");
+        } else {towerFire(t);t.fireTimer=rand(2,2.8)/difficulty;}
+      }
+    }
+    for(const h of sandboxHazards){
+      h.timer-=dt;
+      if(h.timer<=0 && h.timer>-dt){
+        addRing(h.x,h.y,12,h.radius,"rgba(255,112,70,.8)",.4);
+        if(distance(h.x,h.y,player.x,player.y)<h.radius) damagePlayer(h.damage,1,0);
+        if(h.type==="fire") sandboxFireFields.push({x:h.x,y:h.y,radius:h.radius,life:3,tick:0,damage:3*difficulty});
+      }
+    }
+    sandboxHazards=sandboxHazards.filter(h=>h.timer>0);
+    for(const f of sandboxFireFields){
+      f.life-=dt;f.tick-=dt;
+      if(f.tick<=0 && distance(f.x,f.y,player.x,player.y)<f.radius){damagePlayer(f.damage,1,0);f.tick=.8;}
+    }
+    sandboxFireFields=sandboxFireFields.filter(f=>f.life>0);
+  }
+  function drawCampaignHazards() {
+    if(G.mode!=="campaign") return;
+    context.save();
+    for(const t of towers) if(t.alive && t.phase==="charge"){
+      context.strokeStyle="#ff8650";context.lineWidth=3;context.setLineDash([8,6]);
+      context.beginPath();context.arc(t.lockX,t.lockY,80,0,TAU);context.stroke();context.setLineDash([]);
+    }
+    for(const h of sandboxHazards){
+      context.fillStyle="rgba(255,90,45,.18)";context.strokeStyle="#ff8650";context.lineWidth=3;
+      context.beginPath();context.arc(h.x,h.y,h.radius,0,TAU);context.fill();context.stroke();
+      context.fillStyle="#ffd3ac";context.font="700 12px monospace";context.textAlign="center";
+      context.fillText((h.type==="air"?"SKYFALL":"CINDER")+" "+h.timer.toFixed(1)+"s",h.x,h.y-h.radius-8);
+    }
+    for(const f of sandboxFireFields){
+      context.fillStyle="rgba(255,85,28,.24)";context.beginPath();context.arc(f.x,f.y,f.radius,0,TAU);context.fill();
+    }
+    context.restore();
+  }
+
+  function completeCampaignStage() {
+    if(campaignStage===CAMPAIGN_STAGES.length-1){triggerEnd("victory");return;}
+    const score=G.score, elapsed=G.elapsed, time=G.time, hp=player.hp, weapons=player.weapons, weapon=player.weapon;
+    campaignStage++;buildLevel();
+    G.score=score+1000;G.elapsed=elapsed;G.time=time;
+    player.hp=Math.min(player.maxHp,hp+20);player.weapons=weapons;player.weapon=weapon;
+    setupCampaignStage();beginWave(campaignStage+1,true);updateHud(true);
+  }
+
   const SANDBOX_POWERS = {
 
     rapid: { label: "RAPID FIRE", symbol: "R", color: "#ffd36c", duration: 10 },
@@ -1534,7 +1751,7 @@
       else if (action === "track" && G.mode === "sandbox" && sandboxRun.extraction)
         sandboxRun.trackExtraction = !sandboxRun.trackExtraction;
       else if (action === "weapon" && player) {
-        selectWeapon(WEAPON_ORDER[(WEAPON_ORDER.indexOf(player.weapon) + 1) % WEAPON_ORDER.length]);
+        selectWeapon(loadout[(loadout.indexOf(player.weapon) + 1) % loadout.length]);
       }
     }));
     window.addEventListener("blur", resetTouchInput);
@@ -2352,7 +2569,7 @@
 
     const result = {};
 
-    for (const key of WEAPON_ORDER) {
+    for (const key of loadout) {
 
       const def = WEAPONS[key];
 
@@ -2468,7 +2685,7 @@
 
       speed: 262,
 
-      weapon: "pistol",
+      weapon: loadout[0],
 
       weapons: freshWeapons(),
 
@@ -2603,6 +2820,7 @@
     document.getElementById("tower-counter").classList.toggle("is-hidden", enabled);
     document.getElementById("sandbox-region-label").classList.toggle("is-hidden", !enabled);
     document.body.classList.toggle("is-sandbox", enabled);
+    document.getElementById("campaign-region")?.classList.toggle("is-hidden",enabled);
 
   }
 
@@ -2694,7 +2912,7 @@
 
     if(career.supply) {
       if(career.supply==="ammo") {
-        for(const key of WEAPON_ORDER) if(player.weapons[key].reserve!==Infinity)
+        for(const key of loadout) if(player.weapons[key].reserve!==Infinity)
           player.weapons[key].reserve+=WEAPONS[key].magSize;
       } else if(career.supply==="shield") { sandboxBuffs.shield=15; shieldPoints=60; }
       else if(career.supply==="rapid") sandboxBuffs.rapid=15;
@@ -3176,27 +3394,16 @@
     run.regionEventTimer = (run.regionEventTimer || 0)-dt;
     if(run.regionEventTimer<=0) {
       run.regionEventTimer=30; run.regionEventTime=8;
-      const messages={F:["EMBER SURGE","Heat pockets are forming."], S:["WHITEOUT","Visibility is reduced."],
+      const messages={F:["HEAT SURGE","Jamming builds faster."], S:["WHITEOUT","Visibility is reduced."],
         D:["SANDSTORM","Aim spread is increased."], M:["ROCKFALL","Watch the marked impact zone."],
         C:["CITADEL ALERT","Enemy deployments are accelerated."]};
       const msg=messages[region.pattern]; announce(msg[0],msg[1],"amber");
-      if(region.pattern==="F" || region.pattern==="M") {
+      if(region.pattern==="M") {
         sandboxHazards.push({x:player.x+player.vx*.35,y:player.y+player.vy*.35,
           radius:95,timer:1.8,max:1.8,damage:14*sandboxProfile().damage,
           type:region.pattern==="F"?"fire":"air"});
       }
     }
-    // Fire refreshes a lingering burn. It continues briefly after leaving the region.
-    if (region.pattern === "F") run.burnTime = 4;
-    if (run.burnTime > 0) {
-      run.burnTime = Math.max(0, run.burnTime - dt);
-      run.burnTick = (run.burnTick || 0) - dt;
-      if (run.burnTick <= 0) {
-        run.burnTick = 1;
-        damagePlayer(6, 1, 0);
-      }
-    }
-
     for (const region of SANDBOX_REGIONS) {
 
       if (!sandboxRun.discovered.has(region.name) && distance(player.x, player.y, region.lx, region.ly) < 190) {
@@ -4204,12 +4411,16 @@
     Sound.init();
 
     G.mode = "campaign";
-
+    regionHeat=0;regionJammed=false;
+    document.getElementById("heat-status")?.classList.add("is-hidden");
     G.state = "playing";
 
     backgroundCanvas = campaignBackground;
 
+    campaignStage=0;
+    campaignDifficulty=document.getElementById("campaign-difficulty")?.value || "normal";
     buildLevel();
+    setupCampaignStage();
 
     G.state = "playing";
 
@@ -4253,7 +4464,7 @@
 
     beginWave(1, true);
 
-    announce("WAVE 01", "DESTROY 3 WATCHTOWERS", "teal");
+    announce("MISSION 01 // "+CAMPAIGN_STAGES[0].name.toUpperCase(), "FROSTGRAVE // DISABLE THE TOWERS", "teal");
 
     Sound.wave();
 
@@ -4532,9 +4743,9 @@
 
 
   const ATLAS_DETAILS = {
-    foundry: ["Ashfall", "Burn damage", "Heat damages you throughout the region. Burning continues for 4 seconds after leaving."],
+    foundry: ["Ashfall", "Heat jam", "Heat builds while you stay. After 4 seconds your weapon jams and switching locks until you cool down outside."],
     coast: ["Frostgrave", "Slow movement", "Deep snow reduces movement speed by 35% everywhere in the region."],
-    greenworks: ["Dune", "Unsteady aim", "Sand increases shot spread throughout the region."],
+    greenworks: ["Dune", "Fog and unsteady aim", "Dense fog reduces visibility and sand increases shot spread throughout the region."],
     vault: ["Ironspine", "Dense obstacles", "Rock formations create narrow routes and frequent cover."],
     central: ["Ground Zero", "Heavy pressure", "The middle has no terrain penalty, but more enemies deploy faster. Keep moving."]
   };
@@ -4615,6 +4826,7 @@
   function bindEvents() {
     bindBootScreen();
     bindConsoleUI();
+    bindLoadout();
     refreshCareer();
     bindTouchControls();
 
@@ -4755,34 +4967,8 @@
 
         startReload();
 
-      } else if (code === "Digit1" || code === "Numpad1") {
-
-        selectWeapon("pistol");
-
-      } else if (code === "Digit2" || code === "Numpad2") {
-
-        selectWeapon("smg");
-
-      } else if (code === "Digit3" || code === "Numpad3") {
-
-        selectWeapon("shotgun");
-
-      } else if (code === "Digit4" || code === "Numpad4") {
-
-        selectWeapon("prism");
-
-      } else if (code === "Digit5" || code === "Numpad5") {
-
-        selectWeapon("nova");
-
-      } else if (code === "Digit6" || code === "Numpad6") {
-
-        selectWeapon("arc");
-
-      } else if (code === "Digit7" || code === "Numpad7") {
-        selectWeapon("echo");
-      } else if (code === "Digit8" || code === "Numpad8") {
-        selectWeapon("comet");
+      } else if (/^(Digit|Numpad)[1-3]$/.test(code)) {
+        selectWeapon(loadout[Number(code.slice(-1))-1]);
       } else if (code === "ShiftLeft" || code === "ShiftRight") {
 
         attemptDash();
@@ -4882,13 +5068,13 @@
         event.preventDefault();
 
         if (!event.deltaY) return;
-        const currentIndex = WEAPON_ORDER.indexOf(player.weapon);
+        const currentIndex = loadout.indexOf(player.weapon);
 
         const direction = event.deltaY > 0 ? 1 : -1;
 
-        const nextIndex = (currentIndex + direction + WEAPON_ORDER.length) % WEAPON_ORDER.length;
+        const nextIndex = (currentIndex + direction + loadout.length) % loadout.length;
 
-        selectWeapon(WEAPON_ORDER[nextIndex]);
+        selectWeapon(loadout[nextIndex]);
 
       },
 
@@ -5134,7 +5320,7 @@
 
   function selectWeapon(key) {
 
-    if (G.state !== "playing" || G.end || !player || !WEAPONS[key] || player.weapon === key) return;
+    if (G.state !== "playing" || G.end || !player || !loadout.includes(key) || player.weapon === key || regionJammed) return;
 
     player.weapon = key;
 
@@ -5228,7 +5414,7 @@
 
     if (G.state !== "playing" || G.end || !player || !player.alive) return;
 
-    if (player.fireCooldown > 0 || player.reloadTimer > 0) return;
+    if (player.fireCooldown > 0 || player.reloadTimer > 0 || regionJammed) return;
 
     const def = getWeaponDef();
 
@@ -5258,8 +5444,8 @@
 
     const movingPenalty = player.moving ? 1.32 : 1;
 
-    const terrainSpread = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "D"
-      ? (sandboxRun.regionEventTime>0 ? 4 : 2.6) : 1;
+    const terrainSpread = currentTerrain()?.pattern === "D"
+      ? (G.mode==="sandbox" && sandboxRun.regionEventTime>0 ? 4 : 2.6) : 1;
     const spread = def.spread * movingPenalty * terrainSpread;
 
     const muzzleDistance = 25;
@@ -5345,7 +5531,7 @@
 
 
     if (state.mag <= 0) {
-      if (player.weapon !== "pistol") selectWeapon("pistol");
+      if (player.weapon !== loadout[0]) selectWeapon(loadout[0]);
       else if (state.reserve === Infinity || state.reserve > 0) startReload();
     }
 
@@ -5474,7 +5660,7 @@
 
     } else {
 
-      const terrainSpeed = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "S" ? 0.65 : 1;
+      const terrainSpeed = currentTerrain()?.pattern === "S" ? 0.65 : 1;
       const speed = player.speed * terrainSpeed * (G.mode === "sandbox" && sandboxBuffs.speed > 0 ? 1.4 : 1) *
 
         (G.mode === "sandbox" ? (1 + equippedStats().speed) * 1 : 1);
@@ -5996,6 +6182,7 @@
       addShake(2.2);
 
       G.score += 25;
+      spawnPickup(wall.x+wall.w/2,wall.y+wall.h/2,"ammo");
 
       addDecal(wall.x + wall.w / 2, wall.y + wall.h / 2, rand(20, 30), "rgba(0, 0, 0, 0.22)");
 
@@ -6088,10 +6275,8 @@
 
       announce(`WATCHTOWER ${tower.id} OFFLINE`, `${remaining} WATCHTOWER${remaining === 1 ? "" : "S"} REMAIN`, "amber");
 
-    } else {
-
+    } else if (G.mode !== "campaign") {
       triggerEnd("victory");
-
     }
 
   }
@@ -6749,6 +6934,7 @@
 
     if (G.toSpawn.length === 0 && enemies.every((enemy) => enemy.dead)) {
 
+      if(G.mode==="campaign" && G.wave>=campaignStage+3) { G.breakTimer=null; return; }
       if (G.breakTimer === null) {
 
         G.breakTimer = 3.3;
@@ -6763,7 +6949,7 @@
 
           G.breakTimer = null;
 
-          beginWave(G.wave + 1);
+          if(G.mode!=="campaign" || G.wave<campaignStage+3) beginWave(G.wave + 1);
 
         }
 
@@ -6875,7 +7061,8 @@
 
       type === "elite" ? profile.bruteHp * 1.45 : type === "support" ? profile.gruntHp * 1.15 :
 
-      type === "scout" ? profile.gruntHp * 0.8 : profile.gruntHp) * (1 + Math.min(0.6, (sandboxRun.round - 1) * 0.045))) : def.hp;
+      type === "scout" ? profile.gruntHp * 0.8 : profile.gruntHp) * (1 + Math.min(0.6, (sandboxRun.round - 1) * 0.045))) :
+      Math.round(def.hp*(1+campaignStage*.10)*({easy:.85,normal:1,hard:1.2}[campaignDifficulty]||1));
 
     const enemy = {
 
@@ -9265,7 +9452,7 @@
 
         sandboxBuffs.speed = Math.max(sandboxBuffs.speed, 8);
 
-        for (const key of WEAPON_ORDER) {
+        for (const key of loadout) {
 
           if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += Math.ceil(WEAPONS[key].magSize * 2 * rarity.power);
 
@@ -9273,7 +9460,7 @@
 
       } else if (pickup.type === "ammo") {
 
-        for (const key of WEAPON_ORDER) {
+        for (const key of loadout) {
 
           if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += WEAPONS[key].magSize;
 
@@ -9289,6 +9476,10 @@
 
       updateSandboxStatus();
 
+    } else if (pickup.type === "ammo") {
+      for(const key of loadout) if(player.weapons[key].reserve!==Infinity)
+        player.weapons[key].reserve+=WEAPONS[key].magSize*2;
+      addFloatText(pickup.x,pickup.y-8,"+ AMMO","#ffd483");
     } else if (pickup.type === "medkit") {
 
       const amount = 32 * (G.mode === "sandbox" ? 1 + equippedStats().pickup : 1);
@@ -9303,19 +9494,8 @@
 
     } else {
 
-      const smgState = player.weapons.smg;
-
-      const shotgunState = player.weapons.shotgun;
-
-      smgState.reserve += 24;
-
-      shotgunState.reserve += 7;
-
-      for (const key of ["prism", "nova", "arc"]) {
-
-        player.weapons[key].reserve += Math.ceil(WEAPONS[key].magSize * 0.8);
-
-      }
+      for(const key of loadout) if(player.weapons[key].reserve!==Infinity)
+        player.weapons[key].reserve+=Math.ceil(WEAPONS[key].magSize*.8);
 
       addFloatText(pickup.x, pickup.y - 8, "+ AMMO", "#ffd483");
 
@@ -9747,6 +9927,7 @@
 
 
 
+    updateTerrainEffects(dt);
     updatePlayer(dt);
 
     if (G.end) return;
@@ -9783,7 +9964,7 @@
 
 
 
-    updateTowers(dt);
+    updateCampaignTowers(dt);
 
     updateBullets(dt);
 
@@ -9807,18 +9988,9 @@
 
 
 
-    if (player.hp <= 0) {
-
-      triggerEnd("defeat");
-
-    } else if (towers.every((tower) => !tower.alive)) {
-
-      triggerEnd("victory");
-
-    }
-
-
-
+    if (player.hp <= 0) triggerEnd("defeat");
+    updateCampaignMission(dt);
+    updateCampaignHud();
     updateHud();
 
   }
@@ -10482,6 +10654,7 @@
       dom.weaponSlots.forEach((slot) => {
 
         const weaponState = player.weapons[slot.dataset.weapon];
+        if(!weaponState) return;
 
         const label = slot.querySelector("small");
 
@@ -11329,6 +11502,12 @@
       }
 
 
+
+      if(G.mode==="campaign" && tower.variant==="boss"){
+        window.AssaultTerrain?.drawSymbol(context,4,0,0,48);
+        context.fillStyle="#ff6070";context.font="700 13px monospace";context.textAlign="center";
+        context.fillText("CITADEL OVERLORD",0,-tower.radius-30);
+      }
 
       if (G.mode === "sandbox" && tower.variant) {
 
@@ -13954,12 +14133,12 @@
 
 
 
-  function drawRegionalTerrain(region, time) {
+  function drawRegionalTerrain(region, time, full=false) {
     const r = region, c = CENTRAL_REGION;
     context.save();
     context.beginPath(); if(r===c) window.AssaultTerrain.shieldPath(context,r.x,r.y,r.w,r.h); else context.rect(r.x,r.y,r.w,r.h); context.clip();
     // Cut the central area out of each outer region.
-    if (r !== c) {
+    if (r !== c && !full) {
       context.beginPath(); context.rect(0, 0, WORLD.w, WORLD.h);
       window.AssaultTerrain.shieldPath(context,c.x,c.y,c.w,c.h); context.clip("evenodd");
     }
@@ -14383,13 +14562,14 @@
 
   function drawSandboxVisibility() {
 
-    if (G.mode !== "sandbox" || !sandboxRun) return;
-
-    const blackout = sandboxRun.event === "blackout" && sandboxRun.eventTime > 0;
+    if (!player || !["sandbox","campaign"].includes(G.mode)) return;
+    const dune=currentTerrain()?.pattern==="D";
+    if(G.mode==="campaign" && !dune) return;
+    const blackout = G.mode==="sandbox" && sandboxRun.event === "blackout" && sandboxRun.eventTime > 0;
 
     const fog = !!siteAt(player.x, player.y, "fog");
 
-    const weather = sandboxRun.regionEventTime>0 && ["Frostgrave","Dune"].includes(sandboxRun.currentRegion);
+    const weather = dune || (G.mode==="sandbox" && sandboxRun.regionEventTime>0 && sandboxRun.currentRegion==="Frostgrave");
     if (!blackout && !fog && !weather) return;
 
     const x = player.x - camera.x, y = player.y - camera.y;
@@ -14398,7 +14578,7 @@
 
     shade.addColorStop(0, "rgba(2,5,10,0)");
 
-    shade.addColorStop(1, weather ? (sandboxRun.currentRegion==="Dune" ? "rgba(118,81,40,.52)" : "rgba(165,202,220,.48)") :
+    shade.addColorStop(1, weather ? (dune ? "rgba(118,81,40,.52)" : "rgba(165,202,220,.48)") :
       fog ? "rgba(37,77,95,0.56)" : "rgba(2,5,10,0.78)");
 
     context.fillStyle = shade;
@@ -14476,6 +14656,10 @@
 
 
     drawGround();
+    if(G.mode==="campaign" && G.state!=="menu" && player) {
+      const r=currentTerrain();
+      drawRegionalTerrain({...r,x:0,y:0,w:WORLD.w,h:WORLD.h},time,true);
+    }
 
     drawDecals();
 
@@ -14484,6 +14668,8 @@
     drawWalls();
 
     drawSandboxWorld(time);
+    drawCampaignGuidance();
+    drawCampaignHazards();
 
     drawTowers(time);
 
@@ -14895,6 +15081,10 @@
 
         },
 
+        campaign: () => ({stage:campaignStage, mission:campaignMission ? {...campaignMission} : null,
+          heat:regionHeat,jammed:regionJammed,region:currentTerrain()?.name,loadout:[...loadout]}),
+        tickCampaign: (dt) => updateCampaignMission(dt),
+        tickTerrain: (dt) => updateTerrainEffects(dt),
         career: () => ({...career,rank:currentRank().name}),
         finishSandbox: () => { if(G.mode==="sandbox") finishSandboxRun(false); },
         setMagazine: (amount) => { if (player) getWeaponState().mag = Math.max(0, Math.floor(amount)); },
