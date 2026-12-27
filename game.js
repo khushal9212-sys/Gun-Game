@@ -180,6 +180,34 @@
 
   const BEST_KEY = "iron-veil-best-v1";
 
+  const RANK_KEY = "assault-protocol-rank-v1";
+  const RANKS = [
+    {kills:0,name:"Recruit"}, {kills:15,name:"Enforcer"}, {kills:50,name:"Vanguard"},
+    {kills:120,name:"Commander"}, {kills:250,name:"Overlord"}, {kills:500,name:"Protocol Zero"}
+  ];
+  let career = {kills:0, crates:0, supply:null};
+  try {
+    const saved = JSON.parse(safeStorageGet(RANK_KEY, "{}"));
+    career.kills = Math.max(0, Number(saved.kills)||0);
+    career.crates = Math.max(0, Number(saved.crates)||0);
+    career.supply = ["shield","rapid","ammo"].includes(saved.supply) ? saved.supply : null;
+  } catch (error) {}
+  function saveCareer() { safeStorageSet(RANK_KEY, JSON.stringify(career)); }
+  function currentRank() {
+    let level=0;
+    for(let i=0;i<RANKS.length;i++) if(career.kills>=RANKS[i].kills) level=i;
+    return { ...RANKS[level], level, next:RANKS[level+1]?.kills };
+  }
+  function rankBadge(level) {
+    const bars=Array.from({length:Math.min(level+1,5)},(_,i)=>
+      '<path d="M8 '+(10+i*3)+'l8 4 8-4"/>').join("");
+    return '<svg class="rank-badge" viewBox="0 0 32 32" aria-hidden="true"><path class="rank-outline" d="M16 1 29 6 27 22 16 31 5 22 3 6Z"/><g fill="none" stroke="currentColor" stroke-width="1.6">'+bars+'</g></svg>';
+  }
+  function refreshCareer() {
+    const rank=currentRank(), el=document.getElementById("career-summary");
+    if(el) el.innerHTML=rankBadge(rank.level)+"<span>"+rank.name+" · "+career.kills+" kills</span>";
+  }
+
   const MUTE_KEY = "iron-veil-muted-v1";
 
 
@@ -340,7 +368,16 @@
 
   });
 
-  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "prism", "nova", "arc"];
+  Object.assign(WEAPONS, {
+    echo: { key: "echo", name: "ECHO FAN", tag: "WIDE", magSize: 10, startMag: 10,
+      startReserve: 70, rpm: 165, damage: 9, spread: .23, pellets: 6, speed: 1350,
+      reload: 1.8, shake: 4, bulletRadius: 2.1, color: "#86e4ff", sound: "shotgun" },
+    comet: { key: "comet", name: "COMET BURST", tag: "HEAVY AUTO", magSize: 20, startMag: 20,
+      startReserve: 120, rpm: 330, damage: 23, spread: .04, pellets: 1, speed: 1250,
+      reload: 2.0, shake: 3.5, bulletRadius: 3.5, color: "#ff9073", sound: "smg" }
+  });
+
+  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "prism", "nova", "arc", "echo", "comet"];
 
 
 
@@ -787,6 +824,10 @@
 
     long: { label: "Sentinel Tower", color: "#ffd578", charge: 1.8, cooldown: 2.9, exposed: 1.8 },
 
+    fire: { label: "Cinder Tower", color: "#ff8053", charge: 1.35, cooldown: 3.1, exposed: 1.7 },
+    air: { label: "Skyfall Tower", color: "#ffb875", charge: 1.7, cooldown: 3.4, exposed: 1.8 },
+    swarm: { label: "Hive Tower", color: "#d9a0ff", charge: 1.8, cooldown: 5, exposed: 2 },
+    boss: { label: "Citadel Overlord", color: "#ff4058", charge: 1.6, cooldown: 3.5, exposed: 2.2 },
   };
 
   const LOOT_RARITIES = {
@@ -848,6 +889,7 @@
   let sandboxRun = null;
 
   let sandboxHazards = [];
+  let sandboxFireFields = [];
 
   let sandboxChoice = [];
 
@@ -1262,6 +1304,11 @@
 
       },
 
+      towerWarning(kind) {
+        if(kind==="boss") { tone(180,360,.28,"sawtooth",.045); tone(360,180,.22,"triangle",.035); }
+        else if(kind==="air") { tone(390,760,.22,"sine",.04); }
+        else { tone(540,310,.14,"triangle",.035); }
+      },
       towerShot() {
 
         noise(0.16, 0.12, "lowpass", 700, 0.7);
@@ -2601,6 +2648,7 @@
     shieldPoints = 0;
 
     sandboxHazards = [];
+    sandboxFireFields = [];
 
     sandboxRun = {
 
@@ -2630,7 +2678,7 @@
 
     deploySandboxSquad(["grunt", "scout", "defender", "support"]);
 
-    const variants = ["burst", "long", "field", "pulse", "long", "field"];
+    const variants = ["fire", "air", "swarm", "pulse", "long", "field"];
 
     towers.forEach((tower, i) => {
 
@@ -2643,6 +2691,20 @@
       tower.lockAngle = tower.angle;
 
     });
+
+    if(career.supply) {
+      if(career.supply==="ammo") {
+        for(const key of WEAPON_ORDER) if(player.weapons[key].reserve!==Infinity)
+          player.weapons[key].reserve+=WEAPONS[key].magSize;
+      } else if(career.supply==="shield") { sandboxBuffs.shield=15; shieldPoints=60; }
+      else if(career.supply==="rapid") sandboxBuffs.rapid=15;
+      career.supply=null; saveCareer();
+    }
+
+    const bossHp = Math.round(TOWER_MAX_HP * profile.towerHp * 2.2);
+    towers.push({ id: "Z", area: "Ground Zero", x: 1800, y: 960, radius: 82,
+      hp: bossHp, maxHp: bossHp, angle: 0, alive: true, flash: 0, recoil: 0,
+      variant: "boss", phase: "ready", phaseTimer: 2, lockAngle: 0, attackCycle: 0 });
 
     sandboxDropTimer = 1;
 
@@ -2670,7 +2732,7 @@
 
     let point = null;
 
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; !point && i < 70; i++) {
 
       const a = rand(0, TAU), d = rand(700, 1000);
 
@@ -2743,7 +2805,7 @@
 
       }
 
-      director.deployTimer = sandboxProfile().spawn * rand(1.8, 2.6) * (inCentralRegion(player.x, player.y) ? 0.45 : 1);
+      director.deployTimer = sandboxProfile().spawn * rand(1.8, 2.6) * (inCentralRegion(player.x, player.y) ? (sandboxRun.regionEventTime>0 ? 0.3 : 0.45) : 1);
 
     }
 
@@ -2803,7 +2865,7 @@
 
       director.history ||= [];
 
-      director.history.push({ x: player.x, y: player.y });
+      if ([...director.squads.values()].some(s=>s.contactAge===0)) director.history.push({ x: player.x, y: player.y });
 
       if (director.history.length > 12) director.history.shift();
 
@@ -2874,6 +2936,21 @@
         desired = { x: contact.x + contact.vx * lead + Math.cos(a) * radius,
 
           y: contact.y + contact.vy * lead + Math.sin(a) * radius };
+
+        const heading = Math.hypot(contact.vx, contact.vy) > 20
+          ? Math.atan2(contact.vy, contact.vx) : Math.atan2(contact.y-squad.point.y, contact.x-squad.point.x);
+        const side = (e.slot || 0) % 2 ? 1 : -1;
+        if (e.type === "scout" || e.type === "elite") {
+          const flank = heading + side * Math.PI / 2;
+          desired = { x: contact.x + contact.vx*.55 + Math.cos(flank)*210,
+            y: contact.y + contact.vy*.55 + Math.sin(flank)*210 };
+        } else if (e.type === "defender" || e.type === "brute") {
+          desired = { x: contact.x + Math.cos(heading)*220 + Math.cos(heading+side*Math.PI/2)*65,
+            y: contact.y + Math.sin(heading)*220 + Math.sin(heading+side*Math.PI/2)*65 };
+        } else if (e.type === "grunt") {
+          desired = { x: contact.x + Math.cos(heading+side*1.9)*270,
+            y: contact.y + Math.sin(heading+side*1.9)*270 };
+        }
 
         // When a recently observed route repeats, some agents choose a
 
@@ -3050,6 +3127,22 @@
           walls.push({ x, y, w, h, kind: "concrete", alive: true, hp: Infinity, maxHp: Infinity, cracks: [] });
       }
     });
+    // Regional routes use different cover patterns, with open gaps between clusters.
+    for (let ri=0;ri<SANDBOX_REGIONS.length;ri++) {
+      if(ri===3) continue;
+      const region=SANDBOX_REGIONS[ri];
+      for(let i=0;i<15;i++) {
+        const cx=region.x+130+(i%5)*325, cy=region.y+150+Math.floor(i/5)*390;
+        const shapes=ri===0 ? [[-45,-24,90,22],[25,12,22,55]] :
+          ri===1 ? [[-65,-15,130,22]] : [[-42,-22,50,26],[15,12,45,24]];
+        for(const [dx,dy,w,h] of shapes) {
+          const x=cx+dx,y=cy+dy,mx=x+w/2,my=y+h/2;
+          if(inCentralRegion(mx,my) || distance(mx,my,region.lx,region.ly)<180 ||
+             circleBlocked(mx,my,Math.max(w,h)/2+12)) continue;
+          walls.push({x,y,w,h,kind:"concrete",alive:true,hp:Infinity,maxHp:Infinity,cracks:[]});
+        }
+      }
+    }
     // Deterministic rock formations provide actual collision throughout the mountains.
     for (let i = 0; i < 100; i++) {
       const x = 1830 + ((i * 193 + 47) % 1700);
@@ -3076,7 +3169,22 @@
     const region = sandboxRegion(player.x, player.y);
     if (run.currentRegion !== region.name) {
       run.currentRegion = region.name;
+      run.regionEventTimer = 22; run.regionEventTime = 0;
       announce(region.name.toUpperCase(), region.line, region === CENTRAL_REGION || region.pattern === "F" ? "danger" : "teal");
+    }
+    run.regionEventTime = Math.max(0,(run.regionEventTime || 0)-dt);
+    run.regionEventTimer = (run.regionEventTimer || 0)-dt;
+    if(run.regionEventTimer<=0) {
+      run.regionEventTimer=30; run.regionEventTime=8;
+      const messages={F:["EMBER SURGE","Heat pockets are forming."], S:["WHITEOUT","Visibility is reduced."],
+        D:["SANDSTORM","Aim spread is increased."], M:["ROCKFALL","Watch the marked impact zone."],
+        C:["CITADEL ALERT","Enemy deployments are accelerated."]};
+      const msg=messages[region.pattern]; announce(msg[0],msg[1],"amber");
+      if(region.pattern==="F" || region.pattern==="M") {
+        sandboxHazards.push({x:player.x+player.vx*.35,y:player.y+player.vy*.35,
+          radius:95,timer:1.8,max:1.8,damage:14*sandboxProfile().damage,
+          type:region.pattern==="F"?"fire":"air"});
+      }
     }
     // Fire refreshes a lingering burn. It continues briefly after leaving the region.
     if (region.pattern === "F") run.burnTime = 4;
@@ -3195,7 +3303,18 @@
 
     sandboxFireCounts.towers++;
 
-    if (tower.variant === "field") {
+    const attack = tower.variant === "boss"
+      ? ["fire","air","swarm"][(tower.attackCycle++ || 0) % 3] : tower.variant;
+    if (attack === "fire" || attack === "air") {
+      const fire = attack === "fire";
+      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: fire ? 85 : 135,
+        timer: fire ? 1 : 1.6, max: fire ? 1 : 1.6, damage: (fire ? 12 : 30)*profile.damage,
+        type: attack });
+    } else if (attack === "swarm") {
+      const p = findFreeNear({x:tower.x+Math.cos(a)*125,y:tower.y+Math.sin(a)*125}, 15, 55);
+      const room=sandboxProfile().botLimit+5-enemies.filter(e=>!e.dead).length;
+      if(room>0) deploySandboxSquad(["scout","grunt","scout"].slice(0,room), p);
+    } else if (tower.variant === "field") {
 
       sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: 95, timer: 1.15, max: 1.15, damage: 26 * profile.damage });
 
@@ -3240,6 +3359,10 @@
       if (!tower.alive) continue;
 
       const def = TOWER_VARIANTS[tower.variant];
+      if (tower.variant === "boss" && tower.hp < tower.maxHp*.5 && !tower.enraged) {
+        tower.enraged=true;
+        announce("CITADEL PHASE II", "OVERLORD SYSTEMS ACCELERATED", "danger");
+      }
 
       const visible = distance(tower.x, tower.y, player.x, player.y) < profile.towerRange &&
 
@@ -3258,8 +3381,9 @@
           if (tower.phaseTimer <= 0) {
 
             tower.phase = "charge";
+            if(distance(tower.x,tower.y,player.x,player.y)<900) Sound.towerWarning(tower.variant);
 
-            tower.phaseTimer = def.charge * Math.max(0.7, profile.towerRate) * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.75 : 1);
+            tower.phaseTimer = def.charge * (tower.enraged ? .72 : 1) * Math.max(0.7, profile.towerRate) * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.75 : 1);
 
             tower.lockX = player.x;
 
@@ -3289,7 +3413,7 @@
 
         tower.phase = "ready";
 
-        tower.phaseTimer = def.cooldown * profile.towerRate * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.55 : 1);
+        tower.phaseTimer = def.cooldown * (tower.enraged ? .65 : 1) * profile.towerRate * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.55 : 1);
 
       }
 
@@ -3308,12 +3432,21 @@
         addSparks(hazard.x, hazard.y, "#a995ff", 18, 220);
 
         if (distance(hazard.x, hazard.y, player.x, player.y) < hazard.radius) damagePlayer(hazard.damage, 1, 0);
+        if (hazard.type === "fire") sandboxFireFields.push({x:hazard.x,y:hazard.y,
+          radius:hazard.radius,life:4,tick:0,damage:hazard.damage*.32});
 
       }
 
     }
 
     sandboxHazards = sandboxHazards.filter(h => h.timer > 0);
+    for (const field of sandboxFireFields) {
+      field.life -= dt; field.tick -= dt;
+      if (field.tick <= 0 && distance(field.x,field.y,player.x,player.y)<field.radius) {
+        damagePlayer(field.damage,1,0); field.tick=.8;
+      }
+    }
+    sandboxFireFields = sandboxFireFields.filter(f=>f.life>0);
 
   }
 
@@ -3384,7 +3517,10 @@
       const points=[[.21,.22],[.78,.22],[.21,.78],[.78,.78],[.5,.504]];
       points.forEach(([x,y],i)=>window.AssaultTerrain.drawSymbol(c,i,x*map.width,y*map.height,30));
     }
-    for (const tower of towers) if (tower.alive) dot(tower, TOWER_VARIANTS[tower.variant].color, 5);
+    for (const tower of towers) if (tower.alive) {
+      if(tower.variant==="boss") window.AssaultTerrain?.drawSymbol(c,4,tower.x*sx,tower.y*sy,23);
+      else dot(tower, TOWER_VARIANTS[tower.variant].color, 5);
+    }
 
     const mission = sandboxRun.mission;
 
@@ -3577,26 +3713,27 @@
 
 
   function finishSandboxRun(extracted) {
-
     G.state = "runend";
-
     sandboxRun.extracted = extracted;
-
-    showRunPanel(extracted ? "EXTRACTION COMPLETE" : "RUN ENDED",
-
-      "Round " + sandboxRun.round + " · " + sandboxRun.kills + " current-round eliminations · Score " + scoreText(G.score),
-
-      [
-
-        { title: "Play again", text: "Start a new sandbox run", run: () => { document.getElementById("run-panel").classList.add("is-hidden"); startSandbox(); } },
-
-        { title: "Main menu", text: "Return to mode selection", run: returnToMenu }
-
-      ]);
-
+    const rank=currentRank();
+    const taunts=["You did it, punk.","Damn, you made it count.","Still standing. Hell of a run."];
+    const subtitle="Round "+sandboxRun.round+" · "+sandboxRun.kills+" eliminations this round · "+
+      career.kills+" lifetime kills · "+rank.name+" · "+taunts[randInt(0,taunts.length-1)];
+    showRunPanel(extracted ? "EXTRACTION COMPLETE" : "RUN ENDED", subtitle, [
+      {title:"Open reward crate",text:"Claim a supply bonus for your next Sandbox run",run:()=>{
+        if(sandboxRun.crateOpened) return;
+        sandboxRun.crateOpened=true;
+        const rewards=["shield","rapid","ammo"];
+        career.supply=rewards[randInt(0,2)]; career.crates++; saveCareer();
+        showRunPanel("CRATE OPENED", "Reward unlocked // "+career.supply.toUpperCase()+" for your next run.", [
+          {title:"Play again",text:"Start a new Sandbox run",run:()=>{document.getElementById("run-panel").classList.add("is-hidden");startSandbox();}},
+          {title:"Main menu",text:"Return to mode selection",run:returnToMenu}
+        ]);
+      }},
+      {title:"Play again",text:"Start a new sandbox run",run:()=>{document.getElementById("run-panel").classList.add("is-hidden");startSandbox();}},
+      {title:"Main menu",text:"Return to mode selection",run:returnToMenu}
+    ]);
   }
-
-
 
   function interactSandbox() {
 
@@ -3947,7 +4084,8 @@
     if (title.textContent !== titleText) title.textContent = titleText;
     const chips = [
       ["Lives", sandboxRun.lives, "lives"],
-      ["Towers", towers.filter(t => t.alive).length, "neutral"]
+      ["Towers", towers.filter(t => t.alive).length, "neutral"],
+      ["Rank", currentRank().name, "rank"]
     ];
     if (mission.type === "defense") chips.push(["Hold", Math.floor(mission.progress) + "/12s", "accent"]);
     if (mission.type === "escort" && mission.started) chips.push(["Unit", Math.ceil(mission.unit.hp) + "%", "accent"]);
@@ -3968,6 +4106,10 @@
         name.textContent = label;
         const number = document.createElement("b");
         number.textContent = value;
+        if(kind==="rank") {
+          const badge=document.createElement("span");
+          badge.innerHTML=rankBadge(currentRank().level); chip.append(badge);
+        }
         chip.append(name, number);
         return chip;
       }));
@@ -4473,6 +4615,7 @@
   function bindEvents() {
     bindBootScreen();
     bindConsoleUI();
+    refreshCareer();
     bindTouchControls();
 
     window.addEventListener("resize", resizeCanvas);
@@ -4636,6 +4779,10 @@
 
         selectWeapon("arc");
 
+      } else if (code === "Digit7" || code === "Numpad7") {
+        selectWeapon("echo");
+      } else if (code === "Digit8" || code === "Numpad8") {
+        selectWeapon("comet");
       } else if (code === "ShiftLeft" || code === "ShiftRight") {
 
         attemptDash();
@@ -5111,7 +5258,8 @@
 
     const movingPenalty = player.moving ? 1.32 : 1;
 
-    const terrainSpread = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "D" ? 2.6 : 1;
+    const terrainSpread = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "D"
+      ? (sandboxRun.regionEventTime>0 ? 4 : 2.6) : 1;
     const spread = def.spread * movingPenalty * terrainSpread;
 
     const muzzleDistance = 25;
@@ -5885,7 +6033,12 @@
 
     if (G.mode === "sandbox") {
 
-      tower.resetAt = G.time + 12;
+      tower.resetAt = tower.variant === "boss" ? Infinity : G.time + 12;
+      if (tower.variant === "boss") {
+        G.score += 2500;
+        spawnPickup(tower.x,tower.y+110,"gear","legendary");
+        announce("CITADEL OVERLORD DOWN", "LEGENDARY CACHE RELEASED", "amber");
+      }
 
       G.score += 300;
 
@@ -6023,7 +6176,14 @@
 
     if (G.mode === "sandbox") {
 
-      if (sandboxRun) sandboxRun.kills += 1;
+      if (sandboxRun) {
+        sandboxRun.kills += 1;
+        const before=currentRank().level;
+        career.kills++; saveCareer(); refreshCareer();
+        const rank=currentRank();
+        if(rank.level>before) announce("RANK UP // "+rank.name.toUpperCase(), "Damn. You earned that one.", "amber");
+        else if(career.kills%10===0) announce(career.kills+" LIFETIME KILLS", "Keep moving, punk.", "amber");
+      }
 
       if (enemy.weakHit) {
 
@@ -11178,6 +11338,7 @@
 
         context.font = "700 11px monospace"; context.textAlign = "center";
 
+        if(tower.variant==="boss") window.AssaultTerrain?.drawSymbol(context,4,0,0,46);
         context.fillText(variant.label.toUpperCase(), 0, -tower.radius - 35);
 
         context.font = "600 9px monospace";
@@ -13979,9 +14140,9 @@
 
         context.beginPath();
 
-        if (tower.variant === "field") {
+        if (["field","fire","air","boss"].includes(tower.variant)) {
 
-          context.arc(tower.lockX, tower.lockY, 95, 0, TAU);
+          context.arc(tower.lockX, tower.lockY, tower.variant === "air" ? 135 : 95, 0, TAU);
 
           context.fill();
 
@@ -14005,19 +14166,30 @@
 
     }
 
+    for (const field of sandboxFireFields) {
+      context.save();context.fillStyle="rgba(255,85,28,.24)";context.strokeStyle="#ff7440";
+      context.lineWidth=2;context.beginPath();context.arc(field.x,field.y,field.radius,0,TAU);
+      context.fill();context.stroke();context.restore();
+    }
+
     for (const hazard of sandboxHazards) {
 
       context.save();
 
       context.fillStyle = "rgba(180,120,255,0.2)";
 
-      context.strokeStyle = "#c185ff";
+      context.strokeStyle = hazard.type === "fire" ? "#ff7440" : hazard.type === "air" ? "#ffb875" : "#c185ff";
 
       context.lineWidth = 3;
 
       context.beginPath(); context.arc(hazard.x, hazard.y, hazard.radius, 0, TAU); context.fill(); context.stroke();
 
       context.beginPath(); context.arc(hazard.x, hazard.y, hazard.radius * clamp(1 - hazard.timer / hazard.max, 0, 1), 0, TAU); context.stroke();
+      if(hazard.type) {
+        context.fillStyle=hazard.type==="fire"?"#ff9a62":"#ffd19a";
+        context.font="700 12px monospace";context.textAlign="center";
+        context.fillText((hazard.type==="fire"?"CINDER":"SKYFALL")+" "+hazard.timer.toFixed(1)+"s",hazard.x,hazard.y-hazard.radius-8);
+      }
 
       context.restore();
 
@@ -14217,7 +14389,8 @@
 
     const fog = !!siteAt(player.x, player.y, "fog");
 
-    if (!blackout && !fog) return;
+    const weather = sandboxRun.regionEventTime>0 && ["Frostgrave","Dune"].includes(sandboxRun.currentRegion);
+    if (!blackout && !fog && !weather) return;
 
     const x = player.x - camera.x, y = player.y - camera.y;
 
@@ -14225,7 +14398,8 @@
 
     shade.addColorStop(0, "rgba(2,5,10,0)");
 
-    shade.addColorStop(1, fog ? "rgba(37,77,95,0.56)" : "rgba(2,5,10,0.78)");
+    shade.addColorStop(1, weather ? (sandboxRun.currentRegion==="Dune" ? "rgba(118,81,40,.52)" : "rgba(165,202,220,.48)") :
+      fog ? "rgba(37,77,95,0.56)" : "rgba(2,5,10,0.78)");
 
     context.fillStyle = shade;
 
@@ -14721,6 +14895,8 @@
 
         },
 
+        career: () => ({...career,rank:currentRank().name}),
+        finishSandbox: () => { if(G.mode==="sandbox") finishSandboxRun(false); },
         setMagazine: (amount) => { if (player) getWeaponState().mag = Math.max(0, Math.floor(amount)); },
         fire: () => tryFire(),
 

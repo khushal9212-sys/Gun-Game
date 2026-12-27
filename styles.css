@@ -2710,3 +2710,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 
 .atlas-visual canvas { width: 100%; height: auto; display: block; }
 .atlas-visual { background: #101920; }
+
+.career-summary { display:flex; align-items:center; gap:6px; color:#ddd; font:700 11px monospace; }
+.rank-badge { width:23px; height:23px; color:#ff6574; flex:none; vertical-align:middle; }
+.rank-outline { fill:#27151a; stroke:currentColor; stroke-width:1.5; }
+.chip-rank { display:inline-flex; align-items:center; gap:4px; }
+.chip-rank .rank-badge { width:17px; height:17px; }

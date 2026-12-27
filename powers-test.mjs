@@ -15,7 +15,9 @@ try {
  const send=(method,params={})=>new Promise(r=>{pending.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
  const evalJS=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true});if(r.result?.exceptionDetails)throw Error(JSON.stringify(r.result.exceptionDetails));return r.result?.result?.value};
 
- await send('Runtime.enable'); await sleep(700);
+ await send('Runtime.enable');
+ for(let i=0;i<100;i++){if(await evalJS('typeof __IRON_VEIL__ !== "undefined"'))break;await sleep(100);}
+
  await evalJS('__IRON_VEIL__.startSandbox(); __IRON_VEIL__.clearWave();');
  const collect=async type=>{
    await evalJS('(()=>{const p=__IRON_VEIL__.snapshot().player; __IRON_VEIL__.spawnSandboxPower('+JSON.stringify(type)+',p.x,p.y)})()');

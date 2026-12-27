@@ -14,11 +14,13 @@ try {
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id)}};
  const send=(method,params={})=>new Promise(r=>{pending.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
  const evalJS=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true});if(r.result?.exceptionDetails)throw Error(JSON.stringify(r.result.exceptionDetails));return r.result?.result?.value};
- await send('Runtime.enable'); await sleep(800);
+ await send('Runtime.enable');
+ for(let i=0;i<150;i++){if(await evalJS('typeof __IRON_VEIL__ !== "undefined"'))break;await sleep(100);}
+
  await evalJS("document.getElementById('difficulty-select').value='hard'; document.getElementById('sandbox-btn').click()");
  await sleep(800);
  let snap=await evalJS('__IRON_VEIL__.snapshot()');
- if(snap.mode!=='sandbox'||snap.sandbox.difficulty!=='hard'||snap.enemies<4||snap.towers.length!==6)throw Error('Sandbox startup '+JSON.stringify(snap));
+ if(snap.mode!=='sandbox'||snap.sandbox.difficulty!=='hard'||snap.enemies<4||snap.towers.length!==7)throw Error('Sandbox startup '+JSON.stringify(snap));
  console.log('Hard sandbox:',snap.enemies,'bots,',snap.towers.length,'towers');
  let goals=[];
  for(let attempt=0;attempt<20;attempt++){
@@ -132,6 +134,20 @@ try {
  await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
  const empty=await evalJS('__IRON_VEIL__.snapshot()');
  if(empty.player.weapon!=='pistol')throw Error('Empty magazine did not switch to first weapon');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit7',key:'7'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit7',key:'7'});
+ if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='echo')throw Error('Echo missing');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit8',key:'8'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit8',key:'8'});
+ if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='comet')throw Error('Comet missing');
+ await evalJS('__IRON_VEIL__.damageTower(6, 100000)');
+ if((await evalJS('__IRON_VEIL__.snapshot()')).towers[6].alive)throw Error('Boss did not fall');
+ const before=(await evalJS('__IRON_VEIL__.career()')).kills;
+ await evalJS('__IRON_VEIL__.spawnAt("grunt",3100,2200); __IRON_VEIL__.defeatLastBot()');
+ if((await evalJS('__IRON_VEIL__.career()')).kills!==before+1)throw Error('Career kill not recorded');
+ await evalJS('__IRON_VEIL__.finishSandbox()');
+ await evalJS("document.querySelector('#run-actions button').click()");
+ if(!(await evalJS('__IRON_VEIL__.career()')).supply)throw Error('Crate reward missing');
  console.log('All five regions, lingering burn, mountain obstacles and automatic weapon switch passed.');
  console.log('Free mouse aim, held fire and wheel switching passed.');
  console.log('Weapon switch, loot, pause, restart, redeploy and spawning passed. Exceptions:',errors.length);
