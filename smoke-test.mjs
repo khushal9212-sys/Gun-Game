@@ -102,7 +102,11 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await sleep(1800);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (await evaluate('document.getElementById("boot-screen").hidden')) break;
+    await sleep(200);
+  }
+  if (!await evaluate('document.getElementById("boot-screen").hidden')) throw new Error("Opening screen did not close");
 
   const menuMetrics = await evaluate(`
     JSON.stringify((() => {
@@ -133,6 +137,8 @@ try {
   await sleep(60);
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: buttonCenter.x, y: buttonCenter.y, button: "left", buttons: 0, clickCount: 1 });
   await sleep(6500);
+  if (!await evaluate('!document.getElementById("hud").classList.contains("is-hidden")'))
+    throw new Error("Campaign did not start");
 
   console.log("GAME HUD:", await evaluate(`
     JSON.stringify({
@@ -154,6 +160,7 @@ try {
   await sleep(100);
   const ammoAfter = Number(await evaluate('document.getElementById("ammo-value").textContent'));
   console.log("FIRE CHECK:", { ammoBefore, ammoAfter, decreased: ammoAfter < ammoBefore });
+  if (ammoAfter >= ammoBefore) throw new Error("Firing did not consume ammo");
 
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });

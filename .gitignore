@@ -7,3 +7,6 @@ peerjs.min.js
 
 __pycache__/
 *.pyc
+
+# Local reference artwork
+/img.jpg

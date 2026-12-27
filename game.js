@@ -216,7 +216,7 @@
 
       bulletRadius: 2.1,
 
-      color: "#a3ffe9",
+      color: "#ffffff",
 
       sound: "pistol",
 
@@ -443,9 +443,9 @@
 
       short: "P1",
 
-      color: "#66f3cf",
+      color: "#f2f2f2",
 
-      bright: "#c4fff2",
+      bright: "#ffffff",
 
       mid: "#2c6f65",
 
@@ -771,13 +771,13 @@
 
   const SANDBOX_REGIONS = [
 
-    { name: "Foundry", landmark: "Furnace Works", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff9560", pattern: "F" },
+    { name: "Foundry", landmark: "Furnace Works", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff4655", pattern: "F" },
 
-    { name: "Relay Coast", landmark: "Signal Array", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#6dcfff", pattern: "R" },
+    { name: "Relay Coast", landmark: "Signal Array", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#e2e2e2", pattern: "R" },
 
-    { name: "Greenworks", landmark: "Bio Gardens", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#83e9a4", pattern: "G" },
+    { name: "Greenworks", landmark: "Bio Gardens", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#a6a6a6", pattern: "G" },
 
-    { name: "Vault District", landmark: "Archive Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#c69aff", pattern: "V" },
+    { name: "Vault District", landmark: "Archive Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#d68391", pattern: "V" },
 
   ];
 
@@ -2065,9 +2065,9 @@
 
     const centreGlow = c.createRadialGradient(0, 0, 20, 0, 0, 330);
 
-    centreGlow.addColorStop(0, "rgba(102, 243, 207, 0.055)");
+    centreGlow.addColorStop(0, "rgba(242, 242, 242, 0.055)");
 
-    centreGlow.addColorStop(1, "rgba(102, 243, 207, 0)");
+    centreGlow.addColorStop(1, "rgba(242, 242, 242, 0)");
 
     c.fillStyle = centreGlow;
 
@@ -2133,7 +2133,7 @@
 
       c.fill();
 
-      c.strokeStyle = index === 0 ? "rgba(102, 243, 207, 0.34)" : "rgba(255, 180, 94, 0.34)";
+      c.strokeStyle = index === 0 ? "rgba(242, 242, 242, 0.34)" : "rgba(255, 180, 94, 0.34)";
 
       c.lineWidth = 2;
 
@@ -2147,7 +2147,7 @@
 
       c.setLineDash([]);
 
-      c.strokeStyle = index === 0 ? "rgba(102, 243, 207, 0.18)" : "rgba(255, 180, 94, 0.18)";
+      c.strokeStyle = index === 0 ? "rgba(242, 242, 242, 0.18)" : "rgba(255, 180, 94, 0.18)";
 
       c.lineWidth = 8;
 
@@ -2161,7 +2161,7 @@
 
       }
 
-      c.fillStyle = index === 0 ? "rgba(102, 243, 207, 0.55)" : "rgba(255, 180, 94, 0.55)";
+      c.fillStyle = index === 0 ? "rgba(242, 242, 242, 0.55)" : "rgba(255, 180, 94, 0.55)";
 
       c.font = "700 11px Consolas, monospace";
 
@@ -3426,7 +3426,7 @@
 
     const mission = sandboxRun.mission;
 
-    dot(mission.point, "#66f3cf", 5);
+    dot(mission.point, "#f2f2f2", 5);
 
     if (mission.type !== "defense") dot(mission.destination, "#8affaa", 4);
 
@@ -4036,7 +4036,7 @@
 
         tower.flash = 0.15;
 
-        addRing(tower.x, tower.y, 20, 75, "rgba(102, 243, 207, 0.7)", 0.4);
+        addRing(tower.x, tower.y, 20, 75, "rgba(242, 242, 242, 0.7)", 0.4);
 
       }
 
@@ -4087,6 +4087,7 @@
 
 
   function startGame() {
+    dismissBootScreen();
     setControlsOpen(false);
 
     document.getElementById("run-panel").classList.add("is-hidden");
@@ -4447,6 +4448,29 @@
     elite: ["Elite", "Veteran unit", "#dc9aff", "A powerful late-round bot that speeds up when its health falls low."]
   };
 
+  let bootTimer = null;
+  function dismissBootScreen() {
+    const screen = document.getElementById("boot-screen");
+    if (screen) screen.hidden = true;
+    if (bootTimer !== null) window.clearTimeout(bootTimer);
+    bootTimer = null;
+  }
+
+  function bindBootScreen() {
+    const screen = document.getElementById("boot-screen");
+    if (!screen) return;
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 650 : 1800;
+    bootTimer = window.setTimeout(dismissBootScreen, duration);
+    screen.addEventListener("click", dismissBootScreen);
+    window.addEventListener("keydown", event => {
+      if (!screen.hidden) {
+        if (["Enter", "Space", "Escape"].includes(event.code)) { event.preventDefault(); event.stopImmediatePropagation(); }
+        dismissBootScreen();
+      }
+    }, true);
+    document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", dismissBootScreen));
+  }
+
   function bindConsoleUI() {
     document.getElementById("menu-sound-toggle").addEventListener("click", toggleSound);
     const botOptions = Array.from(document.querySelectorAll(".bot-options button"));
@@ -4482,6 +4506,7 @@
   }
 
   function bindEvents() {
+    bindBootScreen();
     bindConsoleUI();
     bindTouchControls();
 
@@ -5259,7 +5284,7 @@
 
     G.shake = Math.min(16, G.shake + 3);
 
-    addRing(player.x, player.y, 12, 40, "rgba(102, 243, 207, 0.6)", 0.28);
+    addRing(player.x, player.y, 12, 40, "rgba(242, 242, 242, 0.6)", 0.28);
 
     Sound.dash();
 
@@ -5735,7 +5760,7 @@
 
       if (player.invulnerable > 0) {
 
-        addSparks(hit.x, hit.y, "#8fffe4", 5, 95);
+        addSparks(hit.x, hit.y, "#f4f4f4", 5, 95);
 
         return;
 
@@ -5912,9 +5937,9 @@
 
       spawnPickup(tower.x, tower.y + 85, SANDBOX_POWER_IDS[randInt(0, SANDBOX_POWER_IDS.length - 1)]);
 
-      addRing(tower.x, tower.y, 16, 90, "rgba(102, 243, 207, 0.7)", 0.5);
+      addRing(tower.x, tower.y, 16, 90, "rgba(242, 242, 242, 0.7)", 0.5);
 
-      addFloatText(tower.x, tower.y - 60, "TOWER REBUILDING", "#66f3cf");
+      addFloatText(tower.x, tower.y - 60, "TOWER REBUILDING", "#f2f2f2");
 
       return;
 
@@ -7231,6 +7256,7 @@
 
 
   function startArena() {
+    dismissBootScreen();
 
     Sound.init();
 
@@ -8461,7 +8487,7 @@
 
         Sound.wave();
 
-        addRing(ARENA.w / 2, ARENA.h / 2, 24, 210, "rgba(102, 243, 207, 0.42)", 0.5);
+        addRing(ARENA.w / 2, ARENA.h / 2, 24, 210, "rgba(242, 242, 242, 0.42)", 0.5);
 
       } else if (Math.ceil(arena.countdown) !== beforeTick) {
 
@@ -10071,7 +10097,7 @@
 
       maxLife: 0.26,
 
-      color: "#66f3cf",
+      color: "#f2f2f2",
 
     });
 
@@ -10445,9 +10471,9 @@
 
       const glow = context.createRadialGradient(player.x, player.y, 20, player.x, player.y, 310);
 
-      glow.addColorStop(0, "rgba(102, 243, 207, 0.045)");
+      glow.addColorStop(0, "rgba(242, 242, 242, 0.045)");
 
-      glow.addColorStop(1, "rgba(102, 243, 207, 0)");
+      glow.addColorStop(1, "rgba(242, 242, 242, 0)");
 
       context.fillStyle = glow;
 
@@ -10503,7 +10529,7 @@
 
       const power = G.mode === "sandbox" && SANDBOX_POWERS[pickup.type];
 
-      const glowColor = power ? hexToRgba(power.color, 0.48) : pickup.type === "medkit" ? "rgba(102, 243, 207, 0.45)" : "rgba(255, 190, 94, 0.42)";
+      const glowColor = power ? hexToRgba(power.color, 0.48) : pickup.type === "medkit" ? "rgba(242, 242, 242, 0.45)" : "rgba(255, 190, 94, 0.42)";
 
       const glow = context.createRadialGradient(0, 0, 2, 0, 0, 30);
 
@@ -10549,7 +10575,7 @@
 
       } else if (pickup.type === "medkit") {
 
-        context.fillStyle = "#8ffff0";
+        context.fillStyle = "#f4f4f4";
 
         context.fillRect(-2, -5, 4, 10);
 
@@ -10977,7 +11003,7 @@
 
       context.rotate(-time * 0.22 + tower.pulse * 0.1);
 
-      context.strokeStyle = "rgba(102, 243, 207, 0.2)";
+      context.strokeStyle = "rgba(242, 242, 242, 0.2)";
 
       context.lineWidth = 1;
 
@@ -11097,7 +11123,7 @@
 
       context.stroke();
 
-      context.strokeStyle = healthRatio > 0.45 ? "#66f3cf" : "#ff7a55";
+      context.strokeStyle = healthRatio > 0.45 ? "#f2f2f2" : "#ff7a55";
 
       context.shadowColor = context.strokeStyle;
 
@@ -11193,9 +11219,9 @@
 
       // Status LED.
 
-      context.fillStyle = tower.fireTimer < 0.5 ? "#ff5b43" : "#66f3cf";
+      context.fillStyle = tower.fireTimer < 0.5 ? "#ff5b43" : "#f2f2f2";
 
-      context.shadowColor = tower.fireTimer < 0.5 ? "#ff5b43" : "#66f3cf";
+      context.shadowColor = tower.fireTimer < 0.5 ? "#ff5b43" : "#f2f2f2";
 
       context.shadowBlur = 7;
 
@@ -11557,7 +11583,7 @@
 
 
 
-    context.strokeStyle = "rgba(102, 243, 207, 0.16)";
+    context.strokeStyle = "rgba(242, 242, 242, 0.16)";
 
     context.lineWidth = 1;
 
@@ -11601,7 +11627,7 @@
 
     context.fill();
 
-    context.strokeStyle = "rgba(102, 243, 207, 0.7)";
+    context.strokeStyle = "rgba(242, 242, 242, 0.7)";
 
     context.lineWidth = 1.3;
 
@@ -11639,7 +11665,7 @@
 
     context.fill();
 
-    context.fillStyle = "#66f3cf";
+    context.fillStyle = "#f2f2f2";
 
     context.fillRect(12, -15, 8, 2);
 
@@ -11657,7 +11683,7 @@
 
     context.fillStyle = "#b6fff0";
 
-    context.shadowColor = "#66f3cf";
+    context.shadowColor = "#f2f2f2";
 
     context.shadowBlur = 7;
 
@@ -11729,7 +11755,7 @@
 
     if (player.invulnerable > 0) {
 
-      context.strokeStyle = `rgba(102, 243, 207, ${0.2 + Math.sin(time * 16) * 0.12})`;
+      context.strokeStyle = `rgba(242, 242, 242, ${0.2 + Math.sin(time * 16) * 0.12})`;
 
       context.lineWidth = 1.5;
 
@@ -12017,7 +12043,7 @@
 
         context.globalAlpha = 0.8;
 
-        context.fillStyle = "rgba(102, 243, 207, 0.28)";
+        context.fillStyle = "rgba(242, 242, 242, 0.28)";
 
         context.fillRect(sx - 1, sy - tower.radius - 56, 2, 11);
 
@@ -12063,7 +12089,7 @@
 
       context.translate(mx, my);
 
-      context.strokeStyle = "rgba(102, 243, 207, 0.3)";
+      context.strokeStyle = "rgba(242, 242, 242, 0.3)";
 
       context.lineWidth = 1;
 
@@ -12075,9 +12101,9 @@
 
       context.rotate(angle);
 
-      context.fillStyle = "#66f3cf";
+      context.fillStyle = "#f2f2f2";
 
-      context.shadowColor = "#66f3cf";
+      context.shadowColor = "#f2f2f2";
 
       context.shadowBlur = 8;
 
@@ -12142,7 +12168,7 @@
 
     const reloading = player.reloadTimer > 0;
 
-    const color = state.mag <= 0 ? "#ff6b55" : reloading ? "#ffb45e" : "#9affe8";
+    const color = state.mag <= 0 ? "#ff6b55" : reloading ? "#ffb45e" : "#ffffff";
 
 
 
@@ -13676,9 +13702,9 @@
 
     context.scale(scale, scale);
 
-    context.fillStyle = "#66f3cf";
+    context.fillStyle = "#f2f2f2";
 
-    context.shadowColor = "#66f3cf";
+    context.shadowColor = "#f2f2f2";
 
     context.shadowBlur = 28;
 
@@ -13900,9 +13926,9 @@
 
       if (!sandboxRun.terminals?.has(region.name)) {
 
-        context.strokeStyle = "#66f3cf"; context.strokeRect(95, -10, 20, 20);
+        context.strokeStyle = "#f2f2f2"; context.strokeRect(95, -10, 20, 20);
 
-        context.fillStyle = "#66f3cf"; context.font = "700 9px monospace";
+        context.fillStyle = "#f2f2f2"; context.font = "700 9px monospace";
 
         context.fillText("E", 105, 3);
 
@@ -14048,13 +14074,13 @@
 
       if (!tower.alive || !isVisible(tx, ty, 40)) continue;
 
-      context.save(); context.strokeStyle = "#66f3cf"; context.lineWidth = 2;
+      context.save(); context.strokeStyle = "#f2f2f2"; context.lineWidth = 2;
 
       context.strokeRect(tx - 10, ty - 10, 20, 20);
 
       if (distance(player.x, player.y, tx, ty) < 140 && (tower.jamCooldown || 0) <= G.time) {
 
-        context.fillStyle = "#66f3cf"; context.font = "700 10px monospace"; context.textAlign = "center"; context.fillText("OVERRIDE [E]", tx, ty - 18);
+        context.fillStyle = "#f2f2f2"; context.font = "700 10px monospace"; context.textAlign = "center"; context.fillText("OVERRIDE [E]", tx, ty - 18);
 
       }
 
@@ -14094,9 +14120,9 @@
 
         m?.type === "escort" && m.started ? "SURVEY EXIT" : m?.type === "retrieval" && m.carrying ? "DELIVER" : "MISSION",
 
-        "#66f3cf"],
+        "#f2f2f2"],
 
-      [m?.type === "escort" && m.started && !m.done && m.destination, "ESCORT EXIT", "#66f3cf"],
+      [m?.type === "escort" && m.started && !m.done && m.destination, "ESCORT EXIT", "#f2f2f2"],
 
       [sandboxRun.extraction, "EXTRACTION " + (sandboxRun.extracting ? Math.floor(sandboxRun.extractProgress || 0) + "/8s" : "[E]"), "#ffd66b"]
 
@@ -14218,7 +14244,7 @@
 
     context.translate(-94, 0); context.rotate(angle);
 
-    context.fillStyle = "#66f3cf";
+    context.fillStyle = "#f2f2f2";
 
     context.beginPath(); context.moveTo(7, 0); context.lineTo(-5, -5); context.lineTo(-5, 5); context.closePath(); context.fill();
 
