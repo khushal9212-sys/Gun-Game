@@ -775,6 +775,8 @@
     { name: "Dune", landmark: "Sand Depot", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#e4ba75", pattern: "D", line: "The sand shifts. So does your aim." },
     { name: "Ironspine", landmark: "Summit Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#b7b5c4", pattern: "M", line: "Every path has a price." }
   ];
+  const mapEmblem = new Image();
+  mapEmblem.src = "assets/boss-mark.svg";
   const CENTRAL_REGION = { name: "Ground Zero", x: 1250, y: 800, w: 1100, h: 900, color: "#ff4655", pattern: "C", line: "No cover lasts forever." };
 
   const TOWER_VARIANTS = {
@@ -3406,6 +3408,9 @@
 
     dot(sandboxRun.extraction, "#ffd66b", 6);
 
+    if (mapEmblem.complete && mapEmblem.naturalWidth) {
+      c.drawImage(mapEmblem, (central.x + central.w/2)*sx - 13, (central.y + central.h/2)*sy - 13, 26, 26);
+    }
     dot(player, "#ffffff", 5);
 
   }

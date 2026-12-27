@@ -2701,3 +2701,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 .region-options button[data-region="greenworks"] i { background: #e4ba75; }
 .region-options button[data-region="vault"] i { background: #b7b5c4; }
 .region-options button[data-region="central"] i { background: #ff4655; }
+
+/* The full headline wraps on narrow screens. */
+.console-main h1 { overflow-wrap: anywhere; }
+.console-main h1 em { font-size: .67em; letter-spacing: -.055em; }
+.sandbox-emblem img { width: 100%; height: 100%; object-fit: contain; }
+#run-map { border-radius: 16px 4px 16px 4px; }
