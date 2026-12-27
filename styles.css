@@ -2571,3 +2571,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 .menu-sound[aria-pressed="false"] b { color: var(--muted); }
 #app:has(#menu-screen:not(.is-hidden)) #sound-toggle { display: none; }
 .start-screen { scrollbar-width: thin; scrollbar-color: #39564b #0b1417; }
+
+.aim-mode {
+  margin-left: auto; align-self: center; padding: 3px 5px;
+  border: 1px solid #40534b; border-radius: 4px; color: #a4b9ae;
+  font: 600 10px var(--mono); letter-spacing: .06em;
+}
+.aim-mode.is-aiming { color: var(--teal); border-color: #66f3cf88; background: #66f3cf14; }

@@ -11,7 +11,7 @@
 </head>
 <body>
 <main id="app">
-  <canvas id="game" aria-label="Iron Veil action game. Move with WASD, aim with the mouse, fire with left click."></canvas>
+  <canvas id="game" aria-label="Iron Veil action game. Move with WASD, hold right mouse to aim, hold left mouse to fire, scroll to switch weapons."></canvas>
   <div class="vignette" aria-hidden="true"></div><div class="scanlines" aria-hidden="true"></div>
   <div id="hud" class="hud is-hidden">
     <div class="hud-top">
@@ -40,7 +40,7 @@
     <div class="hud-bottom">
       <section class="weapon-panel">
         <div class="panel-head"><span id="weapon-name">M9 SIDEARM</span><span id="weapon-tag">RAPID</span></div>
-        <div class="ammo-line"><b id="ammo-value">12</b><span class="ammo-sep">/</span><span id="ammo-reserve">∞</span></div>
+        <div class="ammo-line"><b id="ammo-value">12</b><span class="ammo-sep">/</span><span id="ammo-reserve">∞</span><small id="aim-mode" class="aim-mode">HIP</small></div>
         <div class="reload-bar"><i id="reload-fill"></i></div>
         <div class="weapon-slots" id="weapon-slots">
           <button type="button" class="slot is-active" data-weapon="pistol" aria-label="Select sidearm"><kbd>1</kbd><span>M9</span><small>∞</small></button>
@@ -54,7 +54,7 @@
       <div class="hud-help">
         <button id="controls-toggle" class="hud-help-toggle" type="button" aria-expanded="false" aria-controls="controls-panel"><kbd>H</kbd> Controls</button>
         <div id="controls-panel" class="control-strip is-hidden">
-          <span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Aim</span><span><kbd>LMB</kbd> Fire</span>
+          <span><kbd>WASD</kbd> Move</span><span><kbd>RMB</kbd> Hold aim</span><span><kbd>LMB</kbd> Hold fire</span><span><kbd>Wheel</kbd> Weapon</span>
           <span><kbd>R</kbd> Reload</span><span><kbd>1-6</kbd> Weapon</span><span><kbd>Shift</kbd> Dash</span>
           <span><kbd>E</kbd> Interact</span><span><kbd>Tab</kbd> Map</span><span><kbd>Q</kbd> Track</span><span><kbd>Esc</kbd> Pause</span>
         </div>

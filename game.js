@@ -1400,7 +1400,7 @@
 
   const camera = { x: 0, y: 0, shakeX: 0, shakeY: 0 };
 
-  const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false, inside: true };
+  const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false, aiming: false, inside: true };
 
   const keys = new Set();
   let touchEnabled = false;
@@ -2517,7 +2517,7 @@
 
 
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
     mouse.x = view.w / 2 + 120;
 
@@ -3376,7 +3376,7 @@
 
     G.state = "map";
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
     keys.clear();
 
@@ -3480,7 +3480,7 @@
 
     panel.classList.remove("is-hidden");
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
     keys.clear();
 
@@ -4141,7 +4141,7 @@
 
     keys.clear();
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
 
 
@@ -4183,7 +4183,7 @@
 
       keys.clear();
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       dom.pauseWave.textContent = padNumber(G.wave);
 
@@ -4205,7 +4205,7 @@
 
       keys.clear();
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       lastFrame = performance.now();
 
@@ -4284,7 +4284,7 @@
 
       G.end = { type, timer: 1.65 };
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       announce("TOWERS OFFLINE", "SECTOR SECURED", "amber");
 
@@ -4296,7 +4296,7 @@
 
       G.end = { type, timer: 1.35 };
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       player.hp = 0;
 
@@ -4676,7 +4676,7 @@
 
       keys.clear();
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       if (G.state === "playing" && !G.end) togglePause();
 
@@ -4696,115 +4696,58 @@
 
 
 
-    let firingPointer = null;
-
-
-
+    let activePointer = null;
     function updatePointerPosition(event) {
-
       mouse.x = clamp(event.clientX, 0, view.w);
-
       mouse.y = clamp(event.clientY, 0, view.h);
-
       mouse.inside = true;
-
     }
-
-
-
-    // Pointer events continue while the button is held, even when pointerdown
-
-    // prevents the browser from generating compatibility mouse events.
-
-    window.addEventListener("pointermove", (event) => {
-      if (touchEnabled && event.pointerType === "touch") return;
-
-      if (firingPointer !== null && event.pointerId !== firingPointer) return;
-
-      if (event.isPrimary) updatePointerPosition(event);
-
-    }, { passive: true });
-
-
-
-    document.addEventListener("mouseleave", () => {
-
-      mouse.inside = false;
-
-      if (firingPointer === null) mouse.down = false;
-
-    });
-
-
-
-    document.addEventListener("mouseenter", () => {
-
-      mouse.inside = true;
-
-    });
-
-
-
-    canvas.addEventListener("pointerdown", (event) => {
-      if (touchEnabled && event.pointerType === "touch") return;
-      touchInput.aimAngle = null;
-
-      if (event.button !== 0 || firingPointer !== null) return;
-
-      if (G.state !== "playing" || G.end || G.mode === "arena") return;
-
-      updatePointerPosition(event);
-
-      event.preventDefault();
-
-      firingPointer = event.pointerId;
-
-      mouse.down = true;
-
-      if (canvas.setPointerCapture) {
-
-        try { canvas.setPointerCapture(event.pointerId); } catch (error) {
-
-          // Window listeners still handle movement and release without capture.
-
-        }
-
+    function syncMouseButtons(event) {
+      const wasFiring = mouse.down;
+      mouse.down = Boolean(event.buttons & 1);
+      mouse.aiming = Boolean(event.buttons & 2);
+      if (mouse.down && !wasFiring) {
+        Sound.init();
+        tryFire();
       }
-
-      Sound.init();
-
-      tryFire();
-
-    });
-
-
-
-    function stopPointerFiring(event) {
-
-      if (event.pointerId !== firingPointer) return;
-
-      firingPointer = null;
-
-      mouse.down = false;
-
     }
-
-
-
-    window.addEventListener("pointerup", stopPointerFiring);
-
-    window.addEventListener("pointercancel", stopPointerFiring);
-
-    canvas.addEventListener("lostpointercapture", stopPointerFiring);
-
-    window.addEventListener("blur", () => { firingPointer = null; });
-
-
-
-    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-
-
-
+    window.addEventListener("pointermove", event => {
+      if (touchEnabled && event.pointerType === "touch") return;
+      if (activePointer !== null && event.pointerId !== activePointer) return;
+      if (event.isPrimary) updatePointerPosition(event);
+      // Mouse chords produce pointermove when a second button changes.
+      if (event.pointerType === "mouse" && activePointer === event.pointerId && G.state === "playing")
+        syncMouseButtons(event);
+    }, { passive: true });
+    document.addEventListener("mouseleave", () => { mouse.inside = false; });
+    document.addEventListener("mouseenter", () => { mouse.inside = true; });
+    canvas.addEventListener("pointerdown", event => {
+      if (touchEnabled && event.pointerType === "touch") return;
+      if (G.state !== "playing" || G.end || G.mode === "arena" || activePointer !== null) return;
+      if (event.button !== 0 && event.button !== 2) return;
+      touchInput.aimAngle = null;
+      updatePointerPosition(event);
+      event.preventDefault();
+      activePointer = event.pointerId;
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* Window listeners remain active. */ }
+      if (event.pointerType === "mouse") syncMouseButtons(event);
+      else { mouse.aiming = true; mouse.down = true; Sound.init(); tryFire(); }
+    });
+    function releasePointer(event) {
+      if (event.pointerId !== activePointer) return;
+      if (event.type === "pointerup" && event.pointerType === "mouse" && event.buttons) {
+        syncMouseButtons(event);
+        return;
+      }
+      activePointer = null;
+      mouse.down = false;
+      mouse.aiming = false;
+    }
+    window.addEventListener("pointerup", releasePointer);
+    window.addEventListener("pointercancel", releasePointer);
+    canvas.addEventListener("lostpointercapture", releasePointer);
+    window.addEventListener("blur", () => { activePointer = null; mouse.down = false; mouse.aiming = false; });
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener(
 
       "wheel",
@@ -4815,6 +4758,7 @@
 
         event.preventDefault();
 
+        if (!event.deltaY) return;
         const currentIndex = WEAPON_ORDER.indexOf(player.weapon);
 
         const direction = event.deltaY > 0 ? 1 : -1;
@@ -5157,6 +5101,10 @@
 
 
 
+  function isPrecisionAiming() {
+    return mouse.aiming || (touchEnabled && touchInput.aimAngle !== null);
+  }
+
   function tryFire() {
 
     if (G.state !== "playing" || G.end || !player || !player.alive) return;
@@ -5191,7 +5139,7 @@
 
     const movingPenalty = player.moving ? 1.32 : 1;
 
-    const spread = def.spread * movingPenalty;
+    const spread = def.spread * movingPenalty * (isPrecisionAiming() ? 0.55 : 1);
 
     const muzzleDistance = 25;
 
@@ -5358,16 +5306,21 @@
       mouse.y = player.y - camera.y + Math.sin(touchInput.aimAngle) * 120;
       mouse.inside = true;
     }
-    const targetAim = touchEnabled && touchInput.aimAngle !== null
-      ? touchInput.aimAngle : Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
-    if ((touchEnabled && touchInput.aimAngle !== null) || Math.hypot(worldMouse.x - player.x, worldMouse.y - player.y) > 4) {
-
-      player.aim += angleDiff(targetAim, player.aim) * (1 - Math.exp(-32 * dt));
-
+    const input = movementInput();
+    const aiming = isPrecisionAiming();
+    const moving = Math.hypot(input.x, input.y) > 0.05;
+    const targetAim = touchEnabled && touchInput.aimAngle !== null ? touchInput.aimAngle :
+      aiming ? Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x) :
+      moving ? Math.atan2(input.y, input.x) : player.aim;
+    if (aiming || moving) {
+      player.aim += angleDiff(targetAim, player.aim) * (1 - Math.exp(-(aiming ? 32 : 18) * dt));
     }
-
-
-
+    const aimLabel = document.getElementById("aim-mode");
+    const aimText = aiming ? "AIM" : "HIP";
+    if (aimLabel.textContent !== aimText) {
+      aimLabel.textContent = aimText;
+      aimLabel.classList.toggle("is-aiming", aiming);
+    }
     if (player.reloadTimer > 0) {
 
       player.reloadTimer -= dt;
@@ -5378,7 +5331,6 @@
 
 
 
-    const input = movementInput();
 
     player.moving = input.x !== 0 || input.y !== 0;
 
@@ -7348,7 +7300,7 @@
 
     keys.clear();
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
     lastArenaHudState = {};
 
@@ -7406,7 +7358,7 @@
 
       keys.clear();
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       dom.arenaPauseP1.textContent = String(arenaPlayers[0].score);
 
@@ -7426,7 +7378,7 @@
 
       keys.clear();
 
-      mouse.down = false;
+      mouse.down = false; mouse.aiming = false;
 
       lastFrame = performance.now();
 
@@ -8747,7 +8699,7 @@
 
     keys.clear();
 
-    mouse.down = false;
+    mouse.down = false; mouse.aiming = false;
 
     const winner = arenaPlayers[index];
 
@@ -9543,7 +9495,7 @@
 
       const dist = Math.hypot(dx, dy);
 
-      const look = Math.min(92, dist * 0.075);
+      const look = isPrecisionAiming() ? Math.min(92, dist * 0.075) : 0;
 
       const nx = dist > 0.001 ? dx / dist : 0;
 
@@ -12189,9 +12141,9 @@
 
     if (!player || G.state !== "playing" || G.end || !mouse.inside) return;
 
-    const x = mouse.x;
-
-    const y = mouse.y;
+    const aiming = isPrecisionAiming();
+    const x = aiming ? mouse.x : player.x - camera.x + Math.cos(player.aim) * 65;
+    const y = aiming ? mouse.y : player.y - camera.y + Math.sin(player.aim) * 65;
 
     const def = getWeaponDef();
 
@@ -12202,6 +12154,7 @@
     let spread = 8 + def.spread * 90 + player.recoilVisual * 8;
 
     if (player.moving) spread += 2.4;
+    if (aiming) spread *= 0.55;
 
     if (player.weapon === "shotgun") spread += 3.5;
 
@@ -14511,7 +14464,7 @@
 
           player: player
 
-            ? { x: player.x, y: player.y, aim: player.aim, weapon: player.weapon, mag: player.weapons[player.weapon].mag }
+            ? { x: player.x, y: player.y, aim: player.aim, aiming: isPrecisionAiming(), firing: mouse.down, weapon: player.weapon, mag: player.weapons[player.weapon].mag }
 
             : null,
 
@@ -14674,6 +14627,7 @@
         damagePlayer: (amount) => damagePlayer(amount, 1, 0),
 
         setMouse: (x, y) => {
+          mouse.aiming = true;
 
           mouse.x = x;
 
@@ -14682,6 +14636,7 @@
         },
 
         setMouseWorld: (x, y) => {
+          mouse.aiming = true;
 
           mouse.x = x - camera.x;
 
