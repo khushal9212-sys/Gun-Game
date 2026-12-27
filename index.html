@@ -68,7 +68,7 @@
         <div id="controls-panel" class="control-strip is-hidden">
           <span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Aim</span><span><kbd>LMB</kbd> Hold fire</span><span><kbd>Wheel</kbd> Weapon</span>
           <span><kbd>R</kbd> Reload</span><span><kbd>1-6</kbd> Weapon</span><span><kbd>Shift</kbd> Dash</span>
-          <span><kbd>E</kbd> Interact</span><span><kbd>Tab</kbd> Map</span><span><kbd>Q</kbd> Track</span><span><kbd>Esc</kbd> Pause</span>
+          <span>Auto interact</span><span><kbd>Tab</kbd> Map</span><span><kbd>Q</kbd> Track</span><span><kbd>Esc</kbd> Pause</span>
         </div>
       </div>
     </div>
@@ -148,27 +148,29 @@
                   <pattern id="atlas-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v7" stroke="#fff" stroke-opacity=".09" stroke-width="2"/></pattern>
                 </defs>
                 <rect width="420" height="240" fill="#121212"/>
-                <g class="atlas-zone" data-region="foundry"><path d="M0 0h210v120H0z" fill="#a92535" fill-opacity=".29"/><path d="m18 30 54-15 52 12 48-9 25 35-18 34-52 13-50-8-49 13-17-31z" fill="none" stroke="#ff4655" stroke-opacity=".5"/><path d="m36 38 41-10 45 9 45-9 17 26-13 24-45 12-46-8-39 10-13-20z" fill="none" stroke="#ff4655" stroke-opacity=".3"/></g>
-                <g class="atlas-zone" data-region="coast"><path d="M210 0h210v120H210z" fill="#777777" fill-opacity=".28"/><path d="M217 30q28-20 57 0t57 0 57 0 45 0M217 52q28-20 57 0t57 0 57 0 45 0M217 74q28-20 57 0t57 0 57 0 45 0M217 96q28-20 57 0t57 0 57 0 45 0" fill="none" stroke="#e2e2e2" stroke-opacity=".32"/></g>
-                <g class="atlas-zone" data-region="greenworks"><path d="M0 120h210v120H0z" fill="#545454" fill-opacity=".26"/><path d="m12 163 49-27 49 9 42-13 44 29-12 41-47 21-48-10-48 15-28-29z" fill="none" stroke="#a6a6a6" stroke-opacity=".48"/><path d="m29 166 36-20 42 10 42-13 35 22-9 30-38 19-45-10-44 13-22-19z" fill="none" stroke="#a6a6a6" stroke-opacity=".28"/></g>
-                <g class="atlas-zone" data-region="vault"><path d="M210 120h210v120H210z" fill="#782633" fill-opacity=".32"/><path d="M231 142h166v76H231zM243 151h142v58H243zM257 161h114v38H257z" fill="none" stroke="#d68391" stroke-opacity=".4"/></g>
+                <g class="atlas-zone" data-region="foundry"><path d="M0 0h210v120H0z" fill="#a53b25" fill-opacity=".35"/><path d="m18 87 37-28-9-24 32 15 24-32m-24 32 35 31 42-20 31 12" fill="none" stroke="#ff7953" stroke-width="3"/></g>
+                <g class="atlas-zone" data-region="coast"><path d="M210 0h210v120H210z" fill="#6095b5" fill-opacity=".32"/><g stroke="#bce7ff" stroke-width="2"><path d="M270 20v30m-13-23 26 16m-26 0 26-16M343 56v30m-13-23 26 16m-26 0 26-16M385 16v24m-10-18 20 12m-20 0 20-12"/></g></g>
+                <g class="atlas-zone" data-region="greenworks"><path d="M0 120h210v120H0z" fill="#9e763b" fill-opacity=".32"/><path d="M12 161q35-20 70 0t70 0 50 0M12 180q35-20 70 0t70 0 50 0M12 199q35-20 70 0t70 0 50 0" fill="none" stroke="#e4ba75" stroke-width="2"/></g>
+                <g class="atlas-zone" data-region="vault"><path d="M210 120h210v120H210z" fill="#625973" fill-opacity=".35"/><path d="m220 211 37-64 32 41 24-31 50 54z m37-64 5 45 27-4m24-31 8 32 42 22" fill="none" stroke="#b7b5c4" stroke-width="2"/></g>
                 <rect width="420" height="240" fill="url(#atlas-grid)"/><rect width="420" height="240" fill="url(#atlas-hatch)"/>
                 <path d="M210 0v240M0 120h420" stroke="#bdbdbd" stroke-opacity=".4" stroke-dasharray="4 5"/>
                 <path d="M61 58 153 78 211 125 303 162 358 181M211 125 272 55 344 44M211 125 124 179 65 201" fill="none" stroke="#e0e0e0" stroke-opacity=".38" stroke-dasharray="5 5"/>
                 <g fill="#141414" stroke-width="2"><circle cx="61" cy="58" r="6" stroke="#ff4655"/><circle cx="344" cy="44" r="6" stroke="#e2e2e2"/><circle cx="65" cy="201" r="6" stroke="#a6a6a6"/><circle cx="358" cy="181" r="6" stroke="#d68391"/></g>
+                <g class="atlas-zone" data-region="central"><rect x="146" y="77" width="128" height="86" fill="#392126" stroke="#ff4655" stroke-dasharray="5 4"/></g>
                 <path d="m211 116 7 14-7-3-7 3z" fill="#ff3948" stroke="#ffffff" stroke-width="1.5"/>
               </svg>
               <span class="atlas-map-label">TACTICAL MAP</span><span class="atlas-map-scale">N ↑</span>
             </div>
             <div class="region-options" role="group" aria-label="Preview a region">
-              <button type="button" data-region="foundry" aria-pressed="true"><i></i>Foundry</button>
-              <button type="button" data-region="coast" aria-pressed="false"><i></i>Relay Coast</button>
-              <button type="button" data-region="greenworks" aria-pressed="false"><i></i>Greenworks</button>
-              <button type="button" data-region="vault" aria-pressed="false"><i></i>Vault District</button>
+              <button type="button" data-region="foundry" aria-pressed="true"><i></i>Firelands</button>
+              <button type="button" data-region="coast" aria-pressed="false"><i></i>Snowfields</button>
+              <button type="button" data-region="greenworks" aria-pressed="false"><i></i>Dune</button>
+              <button type="button" data-region="vault" aria-pressed="false"><i></i>Mountains</button>
+              <button type="button" data-region="central" aria-pressed="false"><i></i>Central Zone</button>
             </div>
             <div class="region-detail" aria-live="polite">
-              <div class="region-detail-head"><b id="region-name">Foundry</b><span id="region-tag" class="region-tag">Heat vents</span></div>
-              <p id="region-description">Periodic heat vents damage operators standing in active patches. Look for Furnace Works.</p>
+              <div class="region-detail-head"><b id="region-name">Firelands</b><span id="region-tag" class="region-tag">Burn damage</span></div>
+              <p id="region-description">Heat damages you throughout the region. Burning continues for 4 seconds after leaving.</p>
             </div>
             <details class="bot-guide">
               <summary><span>Bot field guide</span><small>06 types</small></summary>
@@ -251,7 +253,6 @@
       <button type="button" data-action="weapon" aria-label="Next weapon">Next</button>
       <button type="button" data-action="reload">Reload</button>
       <button type="button" data-action="dash">Dash</button>
-      <button type="button" data-action="interact" class="touch-sandbox-action">Use</button>
       <button type="button" data-action="map" class="touch-sandbox-action">Map</button>
       <button type="button" data-action="track" class="touch-track">Track</button>
       <button type="button" data-action="pause">Pause</button>

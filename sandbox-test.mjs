@@ -60,11 +60,11 @@ try {
    if(m.type==='defense') {
      await evalJS('__IRON_VEIL__.tickMission(12.1)');
    } else if(m.type==='retrieval') {
-     await key('KeyE','e');
+     await sleep(180);
      await evalJS('__IRON_VEIL__.setPlayer('+m.destination.x+','+m.destination.y+')');
-     await key('KeyE','e');
+     await sleep(180);
    } else {
-     await key('KeyE','e');
+     await sleep(180);
      await evalJS('__IRON_VEIL__.setPlayer('+m.destination.x+','+m.destination.y+'); __IRON_VEIL__.setEscortUnit('+m.destination.x+','+m.destination.y+'); __IRON_VEIL__.tickMission(.1)');
    }
    snap=await evalJS('__IRON_VEIL__.snapshot()');
@@ -76,7 +76,7 @@ try {
  if(missionTypes.size!==3)throw Error('Mission variety failed');
  const extraction=snap.sandbox.run.extraction;
  await evalJS('__IRON_VEIL__.setPlayer('+extraction.x+','+extraction.y+')');
- await key('KeyE','e');
+ await sleep(180);
  snap=await evalJS('__IRON_VEIL__.snapshot()');
  if(snap.state!=='playing'||!snap.sandbox.run.extracting)throw Error('Extraction hold failed');
  await evalJS('__IRON_VEIL__.tickExtraction(8.1)');
@@ -116,6 +116,23 @@ try {
  await sleep(150);
  const state=await evalJS('__IRON_VEIL__.snapshot()');
  if(state.player.weapon!=='shotgun')throw Error('Wheel switch failed: '+state.player.weapon);
+ await evalJS('__IRON_VEIL__.startSandbox(); __IRON_VEIL__.setInvincible(true)');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit3',key:'3'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit3',key:'3'});
+ await sleep(350);
+ // Region effects are positional and persist outside the fire region briefly.
+ for (const [x,y,name] of [[500,500,'Firelands'],[1800,1260,'Central Zone'],[2750,550,'Snowfields'],[500,2100,'Dune'],[3100,2150,'Mountains']]) {
+   await evalJS('__IRON_VEIL__.setPlayer('+x+','+y+')');
+   await sleep(180);
+   const region=(await evalJS('__IRON_VEIL__.snapshot()')).sandbox.run;
+   if(region.region!==name)throw Error('Region mismatch: '+JSON.stringify(region));
+   if(name==='Central Zone' && region.burnTime<=0)throw Error('Burn did not linger');
+   if(name==='Mountains' && region.rocks<10)throw Error('Mountain obstacles missing');
+ }
+ await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
+ const empty=await evalJS('__IRON_VEIL__.snapshot()');
+ if(empty.player.weapon!=='pistol')throw Error('Empty magazine did not switch to first weapon');
+ console.log('All five regions, lingering burn, mountain obstacles and automatic weapon switch passed.');
  console.log('Free mouse aim, held fire and wheel switching passed.');
  console.log('Weapon switch, loot, pause, restart, redeploy and spawning passed. Exceptions:',errors.length);
  if(errors.length)process.exitCode=1;

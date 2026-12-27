@@ -2695,3 +2695,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
   .brand-image { width: 36px; height: 36px; }
   .boot-art { width: min(42vw, 170px); }
 }
+
+.region-options button[data-region="foundry"] i { background: #ff6948; }
+.region-options button[data-region="coast"] i { background: #a8dfff; }
+.region-options button[data-region="greenworks"] i { background: #e4ba75; }
+.region-options button[data-region="vault"] i { background: #b7b5c4; }
+.region-options button[data-region="central"] i { background: #ff4655; }

@@ -26,7 +26,7 @@ Open `index.html` in Chrome, Edge, or Firefox.
 
 
 
-Phones and tablets automatically show touch controls. Landscape is recommended. Use the left stick to move and the right stick to aim and fire. The Fire button also fires in the last aim direction. Use the on-screen buttons for weapons, reload, dash, interaction, map and pause. Local duel supports two touch sticks and separate fire buttons.
+Phones and tablets automatically show touch controls. Landscape is recommended. Use the left stick to move and the right stick to aim and fire. The Fire button also fires in the last aim direction. Use the on-screen buttons for weapons, reload, dash, map and pause. Local duel supports two touch sticks and separate fire buttons.
 
 Desktop browsers support a keyboard and mouse.
 
@@ -139,17 +139,17 @@ Move the mouse to aim freely. Hold the left mouse button to fire and use the whe
 
 
 
-- Missions rotate between defense, retrieval and escort. Defense requires holding the marked area for 12 seconds. Retrieval requires collecting data and delivering it with E. Escort requires activating the survey unit with E and leading it to the exit.
+- Missions rotate between defense, retrieval and escort. Defense requires holding the marked area for 12 seconds. Retrieval automatically collects and delivers data at the beacons. Escort automatically activates the survey unit when you approach it, then requires leading it to the exit.
 
-- Complete three missions to unlock extraction. Press E at the extraction beacon and remain within its zone for eight seconds. Press Q to switch tracking between the current mission and extraction, or continue playing.
+- Complete three missions to unlock extraction. Approach the extraction beacon automatically, then remain within its zone for eight seconds. Press Q to switch tracking between the current mission and extraction, or continue playing.
 
 - Tab opens the world map and shows equipped items and active set bonuses. Choose equipment after missions or when collecting equipment caches. Weapon, armor and utility slots offer tradeoffs. Two matching items activate a set bonus.
 
-- Foundry has periodic heat vents, Relay Coast has fog banks that limit visibility, Greenworks has slowing growth, and Vault District has security scans. Discover landmarks for rewards and press E at their terminals for equipment caches.
+- Firelands causes lingering burn damage, Snowfields reduces movement speed, Dune increases shot spread, and Mountains contains dense rock obstacles. The Central Zone has no terrain penalty and attracts more enemies. Effects apply throughout each region. Landmarks and terminals activate automatically when approached.
 
 - Bots deploy in visible groups, share recent sightings, patrol mission areas and choose different positions by role. They replan when stuck and adjust their approach when they detect repeated player routes. Heavy bots have marked weak points.
 
-- Watchtower patterns have charge and exposed phases. Press E at a nearby tower override panel to expose its core temporarily. Towers rebuild 12 seconds after destruction.
+- Watchtower patterns have charge and exposed phases. Approach a tower override panel to expose its core temporarily. Towers rebuild 12 seconds after destruction.
 
 - Loot ranges from Common through Uncommon, Rare, Epic and Legendary. Events include supply drops, elite arrivals, tower surges and temporary outages.
 

@@ -770,16 +770,12 @@
   });
 
   const SANDBOX_REGIONS = [
-
-    { name: "Foundry", landmark: "Furnace Works", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff4655", pattern: "F" },
-
-    { name: "Relay Coast", landmark: "Signal Array", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#e2e2e2", pattern: "R" },
-
-    { name: "Greenworks", landmark: "Bio Gardens", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#a6a6a6", pattern: "G" },
-
-    { name: "Vault District", landmark: "Archive Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#d68391", pattern: "V" },
-
+    { name: "Firelands", landmark: "Ember Station", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff6948", pattern: "F", line: "Heat burns over time. Leave quickly." },
+    { name: "Snowfields", landmark: "Frost Relay", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#a8dfff", pattern: "S", line: "Deep snow reduces movement speed." },
+    { name: "Dune", landmark: "Sand Depot", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#e4ba75", pattern: "D", line: "Sand disrupts aim and increases spread." },
+    { name: "Mountains", landmark: "Summit Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#b7b5c4", pattern: "M", line: "Rock formations crowd the terrain." }
   ];
+  const CENTRAL_REGION = { name: "Central Zone", x: 1250, y: 800, w: 1100, h: 900, color: "#ff4655", pattern: "C", line: "Heavy enemy activity. Keep moving." };
 
   const TOWER_VARIANTS = {
 
@@ -1486,7 +1482,7 @@
       else if (G.mode === "arena") return;
       else if (action === "reload") startReload();
       else if (action === "dash") attemptDash();
-      else if (action === "interact") interactSandbox();
+
       else if (action === "map" && G.mode === "sandbox") toggleRunMap();
       else if (action === "track" && G.mode === "sandbox" && sandboxRun.extraction)
         sandboxRun.trackExtraction = !sandboxRun.trackExtraction;
@@ -2660,13 +2656,15 @@
 
 
 
-  function sandboxRegion(x, y) {
-
-    return SANDBOX_REGIONS[(y >= 1250 ? 2 : 0) + (x >= 1800 ? 1 : 0)];
-
+  function inCentralRegion(x, y) {
+    const r = CENTRAL_REGION;
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
   }
 
-
+  function sandboxRegion(x, y) {
+    if (inCentralRegion(x, y)) return CENTRAL_REGION;
+    return SANDBOX_REGIONS[(y >= 1250 ? 2 : 0) + (x >= 1800 ? 1 : 0)];
+  }
 
   function deploySandboxSquad(types) {
 
@@ -2726,7 +2724,8 @@
 
       const alive = enemies.filter(e => !e.dead).length;
 
-      const room = sandboxProfile().botLimit - alive;
+      const central = inCentralRegion(player.x, player.y);
+      const room = sandboxProfile().botLimit + (central ? 5 : 0) - alive;
 
       if (room > 0) {
 
@@ -2744,7 +2743,7 @@
 
       }
 
-      director.deployTimer = sandboxProfile().spawn * rand(1.8, 2.6);
+      director.deployTimer = sandboxProfile().spawn * rand(1.8, 2.6) * (inCentralRegion(player.x, player.y) ? 0.45 : 1);
 
     }
 
@@ -3037,50 +3036,32 @@
 
 
   function setupSandboxRegions() {
-
-    const types = ["vent", "fog", "vines", "scan"];
-
+    // Landmarks are optional. Terrain effects cover the entire region.
     SANDBOX_REGIONS.forEach((region, i) => {
-
-      const origin = { x: region.lx, y: region.ly };
-
-      sandboxSites.push({ type: types[i], ...findFreeNear(origin, 180, 330), radius: 82, tick: 0, scanned: false });
-
-      sandboxSites.push({ type: types[i], ...findFreeNear(origin, 380, 570), radius: 90, tick: 0, scanned: false });
-
-      // Different cover arrangements around each regional landmark.
-
       const offsets = [
-
         [[-150, -80, 90, 24], [90, 65, 90, 24]],
-
         [[-135, 65, 24, 100], [110, -125, 24, 100]],
-
         [[-160, -90, 24, 100], [-90, 95, 110, 24]],
-
         [[-150, 65, 100, 24], [90, -100, 100, 24]]
-
       ][i];
-
       for (const [dx, dy, w, h] of offsets) {
-
         const x = region.lx + dx, y = region.ly + dy;
-
-        if (!circleBlocked(x + w / 2, y + h / 2, Math.max(w, h) / 2 + 8)) {
-
+        if (!circleBlocked(x + w / 2, y + h / 2, Math.max(w, h) / 2 + 8))
           walls.push({ x, y, w, h, kind: "concrete", alive: true, hp: Infinity, maxHp: Infinity, cracks: [] });
-
-        }
-
       }
-
     });
-
+    // Deterministic rock formations provide actual collision throughout the mountains.
+    for (let i = 0; i < 100; i++) {
+      const x = 1830 + ((i * 193 + 47) % 1700);
+      const y = 1280 + ((i * 317 + 91) % 1150);
+      const w = 35 + (i % 4) * 13, h = 30 + (i % 3) * 15;
+      if (inCentralRegion(x + w / 2, y + h / 2) ||
+          distance(x + w / 2, y + h / 2, 2650, 2070) < 175 ||
+          circleBlocked(x + w / 2, y + h / 2, Math.max(w, h) / 2 + 18)) continue;
+      walls.push({ x, y, w, h, kind: "rock", alive: true, hp: Infinity, maxHp: Infinity, cracks: [] });
+    }
     navGrid = null;
-
   }
-
-
 
   function siteAt(x, y, type) {
 
@@ -3091,39 +3072,21 @@
 
 
   function updateRegionalSites(dt) {
-
-    for (const site of sandboxSites) {
-
-      site.tick = Math.max(0, site.tick - dt);
-
-      const inside = distance(player.x, player.y, site.x, site.y) < site.radius;
-
-      if (site.type === "vent" && inside && Math.sin(G.time * 2) > 0.35 && site.tick <= 0) {
-
-        site.tick = 1; damagePlayer(9, 1, 0);
-
+    const run = sandboxRun;
+    const region = sandboxRegion(player.x, player.y);
+    if (run.currentRegion !== region.name) {
+      run.currentRegion = region.name;
+      announce(region.name.toUpperCase(), region.line, region === CENTRAL_REGION || region.pattern === "F" ? "danger" : "teal");
+    }
+    // Fire refreshes a lingering burn. It continues briefly after leaving the region.
+    if (region.pattern === "F") run.burnTime = 4;
+    if (run.burnTime > 0) {
+      run.burnTime = Math.max(0, run.burnTime - dt);
+      run.burnTick = (run.burnTick || 0) - dt;
+      if (run.burnTick <= 0) {
+        run.burnTick = 1;
+        damagePlayer(6, 1, 0);
       }
-
-      if (site.type === "scan") {
-
-        if (inside && !site.scanned && site.tick <= 0) {
-
-          site.tick = 3; site.scanned = true;
-
-          announce("SECURITY SCAN", "LEAVE THE SCAN FIELD", "danger");
-
-        } else if (!inside) {
-
-          site.scanned = false;
-
-        } else if (site.scanned && site.tick <= 0) {
-
-          damagePlayer(16, 1, 0); site.tick = 5;
-
-        }
-
-      }
-
     }
 
     for (const region of SANDBOX_REGIONS) {
@@ -3166,7 +3129,7 @@
 
     const region = sandboxRegion(point.x, point.y);
 
-    const preferred = { "Foundry": "defense", "Relay Coast": "retrieval", "Greenworks": "escort", "Vault District": "retrieval" }[region.name];
+    const preferred = { "Firelands": "defense", "Snowfields": "retrieval", "Dune": "escort", "Mountains": "retrieval", "Central Zone": "defense" }[region.name];
 
     const index = sandboxRun.missionDeck.indexOf(preferred);
 
@@ -3409,6 +3372,13 @@
       c.fillRect(region.lx * sx - 3, region.ly * sy - 3, 6, 6);
 
     }
+
+    const central = CENTRAL_REGION;
+    c.fillStyle = "#392126"; c.fillRect(central.x*sx,central.y*sy,central.w*sx,central.h*sy);
+    c.strokeStyle = central.color; c.setLineDash([4, 3]);
+    c.strokeRect(central.x*sx,central.y*sy,central.w*sx,central.h*sy); c.setLineDash([]);
+    c.fillStyle = "#ff7884"; c.font = "700 12px monospace"; c.textAlign = "center";
+    c.fillText("CENTRAL ZONE", (central.x+central.w/2)*sx, (central.y+central.h/2-90)*sy);
 
     c.fillStyle = "#58696a";
 
@@ -3787,6 +3757,8 @@
     if (!sandboxRun || G.state !== "playing") return;
 
     updateRegionalSites(dt);
+    if (G.state !== "playing") return;
+    interactSandbox();
 
     if (!sandboxRun.extracting) updateMission(dt);
 
@@ -3966,14 +3938,13 @@
     const mission = sandboxRun.mission;
     const hints = {
       defense: "Stay in the marked zone for 12s. Nearby bots slow progress.",
-      retrieval: mission.carrying ? "Bring the data to the delivery beacon. Press E." : "Reach the data beacon and press E.",
-      escort: mission.started ? "Lead the survey unit to the exit. Stay close to it." : "Reach the survey unit and press E."
+      retrieval: mission.carrying ? "Bring the data to the delivery beacon." : "Reach the data beacon to collect it automatically.",
+      escort: mission.started ? "Lead the survey unit to the exit. Stay close to it." : "Reach the survey unit to activate it automatically."
     };
     const hintText = sandboxRun.extracting ? "Stay inside the extraction zone for 8s." :
       hints[mission.type] + (sandboxRun.extraction ? " Q switches tracking." : "");
     document.getElementById("touch-controls").classList.toggle("has-extraction", Boolean(sandboxRun.extraction));
-    const displayHint = touchEnabled ? hintText.replaceAll("press E", "tap Use")
-      .replaceAll("Press E", "Tap Use").replace("Q switches tracking", "Track switches tracking") : hintText;
+    const displayHint = touchEnabled ? hintText.replace("Q switches tracking", "Track switches tracking") : hintText;
     const hint = document.getElementById("sandbox-hint");
     if (hint.textContent !== displayHint) hint.textContent = displayHint;
     const region = sandboxRegion(player.x, player.y).name;
@@ -4427,10 +4398,11 @@
 
 
   const ATLAS_DETAILS = {
-    foundry: ["Foundry", "Heat vents", "Periodic heat vents damage operators standing in active patches. Look for Furnace Works."],
-    coast: ["Relay Coast", "Fog banks", "Fog banks reduce visibility for bots. The Signal Array marks this region."],
-    greenworks: ["Greenworks", "Dense growth", "Vegetation slows movement in marked patches. Explore the Bio Gardens for a terminal."],
-    vault: ["Vault District", "Security scans", "Security fields damage operators who remain inside too long. Find the Archive Vault."]
+    foundry: ["Firelands", "Burn damage", "Heat damages you throughout the region. Burning continues for 4 seconds after leaving."],
+    coast: ["Snowfields", "Slow movement", "Deep snow reduces movement speed by 35% everywhere in the region."],
+    greenworks: ["Dune", "Unsteady aim", "Sand increases shot spread throughout the region."],
+    vault: ["Mountains", "Dense obstacles", "Rock formations create narrow routes and frequent cover."],
+    central: ["Central Zone", "Heavy pressure", "The middle has no terrain penalty, but more enemies deploy faster. Keep moving."]
   };
 
   function setControlsOpen(open) {
@@ -4558,14 +4530,6 @@
       if (G.state === "playing" && G.mode === "sandbox" && code === "KeyQ" && sandboxRun.extraction) {
 
         sandboxRun.trackExtraction = !sandboxRun.trackExtraction;
-
-        return;
-
-      }
-
-      if (G.state === "playing" && G.mode === "sandbox" && code === "KeyE") {
-
-        if (!event.repeat) interactSandbox();
 
         return;
 
@@ -5154,7 +5118,8 @@
 
     const movingPenalty = player.moving ? 1.32 : 1;
 
-    const spread = def.spread * movingPenalty;
+    const terrainSpread = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "D" ? 2.6 : 1;
+    const spread = def.spread * movingPenalty * terrainSpread;
 
     const muzzleDistance = 25;
 
@@ -5238,10 +5203,9 @@
 
 
 
-    if (state.mag <= 0 && (state.reserve === Infinity || state.reserve > 0)) {
-
-      startReload();
-
+    if (state.mag <= 0) {
+      if (player.weapon !== "pistol") selectWeapon("pistol");
+      else if (state.reserve === Infinity || state.reserve > 0) startReload();
     }
 
     updateHud(true);
@@ -5369,9 +5333,10 @@
 
     } else {
 
-      const speed = player.speed * (G.mode === "sandbox" && sandboxBuffs.speed > 0 ? 1.4 : 1) *
+      const terrainSpeed = G.mode === "sandbox" && sandboxRegion(player.x, player.y).pattern === "S" ? 0.65 : 1;
+      const speed = player.speed * terrainSpeed * (G.mode === "sandbox" && sandboxBuffs.speed > 0 ? 1.4 : 1) *
 
-        (G.mode === "sandbox" ? (1 + equippedStats().speed) * (siteAt(player.x, player.y, "vines") ? 0.7 : 1) : 1);
+        (G.mode === "sandbox" ? (1 + equippedStats().speed) * 1 : 1);
 
       const targetVx = input.x * speed;
 
@@ -10657,6 +10622,19 @@
 
 
 
+    if (wall.kind === "rock") {
+      context.save(); context.translate(x, y);
+      context.beginPath(); context.moveTo(w*.18,0); context.lineTo(w*.75,0);
+      context.lineTo(w,h*.25); context.lineTo(w*.92,h*.82);
+      context.lineTo(w*.62,h); context.lineTo(w*.12,h*.89); context.lineTo(0,h*.32); context.closePath();
+      context.fillStyle = "#555363"; context.fill(); context.strokeStyle = "#24232e"; context.lineWidth = 2; context.stroke();
+      context.beginPath(); context.moveTo(w*.18,0); context.lineTo(w*.52,h*.37); context.lineTo(w*.75,0);
+      context.lineTo(w,h*.25); context.lineTo(w*.52,h*.37); context.closePath();
+      context.fillStyle = "#777587"; context.fill();
+      context.beginPath(); context.moveTo(w*.52,h*.37); context.lineTo(w*.62,h); context.lineTo(w*.92,h*.82); context.closePath();
+      context.fillStyle = "#393846"; context.fill(); context.restore(); return;
+    }
+
     if (crate) {
 
       const grd = context.createLinearGradient(x, y, x, y + h);
@@ -13822,6 +13800,68 @@
 
 
 
+  function drawRegionalTerrain(region, time) {
+    const r = region, c = CENTRAL_REGION;
+    context.save();
+    context.beginPath(); context.rect(r.x, r.y, r.w, r.h); context.clip();
+    // Cut the central area out of each outer region.
+    if (r !== c) {
+      context.beginPath(); context.rect(0, 0, WORLD.w, WORLD.h);
+      context.rect(c.x, c.y, c.w, c.h); context.clip("evenodd");
+    }
+    const fills = { F: "rgba(116,38,19,.27)", S: "rgba(139,183,211,.23)",
+      D: "rgba(148,105,46,.24)", M: "rgba(90,83,112,.22)", C: "rgba(113,29,39,.12)" };
+    context.fillStyle = fills[r.pattern]; context.fillRect(r.x, r.y, r.w, r.h);
+    const step = 100;
+    const left = Math.max(Math.floor(r.x / step) * step, Math.floor(camera.x / step) * step);
+    const top = Math.max(Math.floor(r.y / step) * step, Math.floor(camera.y / step) * step);
+    const right = Math.min(r.x + r.w, camera.x + view.w + step);
+    const bottom = Math.min(r.y + r.h, camera.y + view.h + step);
+    for (let x = left; x < right; x += step) for (let y = top; y < bottom; y += step) {
+      const seed = Math.abs(Math.floor(x / step) * 73 + Math.floor(y / step) * 137);
+      const px = x + 15 + seed % 55, py = y + 15 + (seed * 7) % 55;
+      context.beginPath(); context.lineWidth = 1.6;
+      if (r.pattern === "F") {
+        context.strokeStyle = "rgba(255,112,55,.54)";
+        context.moveTo(px-18,py+12); context.lineTo(px-5,py-3); context.lineTo(px+1,py+1); context.lineTo(px+13,py-15);
+        context.moveTo(px-5,py-3); context.lineTo(px-12,py-16);
+        context.stroke();
+        context.fillStyle = "rgba(255,132,59,.65)";
+        context.fillRect(px+8, py-12 + Math.sin(time*2+seed)*3, 3, 3);
+      } else if (r.pattern === "S") {
+        context.strokeStyle = "rgba(190,229,255,.65)";
+        for (let k=0;k<3;k++) {
+          const sx=px+(k-1)*18, sy=py+(k%2)*13;
+          for (let j=0;j<3;j++) {
+            const a=j*Math.PI/3;
+            context.moveTo(sx-Math.cos(a)*5,sy-Math.sin(a)*5);
+            context.lineTo(sx+Math.cos(a)*5,sy+Math.sin(a)*5);
+          }
+        }
+        context.stroke();
+      } else if (r.pattern === "D") {
+        context.strokeStyle = "rgba(234,193,119,.52)";
+        for (let k=0;k<3;k++) {
+          context.moveTo(px-25,py+k*8);
+          context.quadraticCurveTo(px,py+k*8-13,px+28,py+k*8);
+        }
+        context.stroke();
+      } else if (r.pattern === "M") {
+        context.strokeStyle = "rgba(188,183,209,.5)";
+        context.moveTo(px-22,py+12); context.lineTo(px-5,py-15); context.lineTo(px+9,py+2); context.lineTo(px+18,py-9); context.lineTo(px+30,py+12);
+        context.moveTo(px-5,py-15); context.lineTo(px-1,py+1); context.lineTo(px+9,py+2);
+        context.stroke();
+      } else {
+        context.strokeStyle = "rgba(255,75,88,.25)";
+        context.moveTo(x+8,y+18); context.lineTo(x+18,y+8);
+        context.moveTo(x+12,y+25); context.lineTo(x+25,y+12); context.stroke();
+      }
+    }
+    context.strokeStyle = hexToRgba(r.color, .65); context.lineWidth = 3;
+    context.setLineDash([14, 12]); context.strokeRect(r.x+2,r.y+2,r.w-4,r.h-4);
+    context.restore();
+  }
+
   function drawSandboxWorld(time) {
 
     if (G.mode !== "sandbox" || !sandboxRun) return;
@@ -13830,58 +13870,7 @@
 
       context.save();
 
-      context.fillStyle = hexToRgba(region.color, 0.035);
-
-      context.fillRect(region.x, region.y, region.w, region.h);
-
-      // Regional floor markings remain visible as the player explores.
-
-      context.save();
-
-      context.beginPath(); context.rect(region.x, region.y, region.w, region.h); context.clip();
-
-      context.strokeStyle = hexToRgba(region.color, 0.12);
-
-      context.fillStyle = hexToRgba(region.color, 0.1);
-
-      context.lineWidth = 1.5;
-
-      const left = Math.max(region.x, Math.floor(camera.x / 180) * 180);
-
-      const top = Math.max(region.y, Math.floor(camera.y / 180) * 180);
-
-      const right = Math.min(region.x + region.w, camera.x + view.w + 180);
-
-      const bottom = Math.min(region.y + region.h, camera.y + view.h + 180);
-
-      for (let x = left; x < right; x += 180) for (let y = top; y < bottom; y += 180) {
-
-        context.beginPath();
-
-        if (region.pattern === "F") {
-
-          for (let k = 0; k < 4; k++) { context.moveTo(x + k * 12, y + 24); context.lineTo(x + k * 12 + 20, y + 4); }
-
-        } else if (region.pattern === "R") {
-
-          for (let k = 0; k < 3; k++) { context.moveTo(x, y + k * 9); context.quadraticCurveTo(x + 15, y + k * 9 - 8, x + 30, y + k * 9); }
-
-        } else if (region.pattern === "G") {
-
-          for (let k = 0; k < 4; k++) { context.moveTo(x + k * 9 + 2, y + 8); context.arc(x + k * 9, y + 8, 2, 0, TAU); }
-
-        } else {
-
-          context.moveTo(x + 14, y); context.lineTo(x + 28, y + 14); context.lineTo(x + 14, y + 28); context.lineTo(x, y + 14); context.closePath();
-
-        }
-
-        context.stroke();
-
-      }
-
-      context.restore();
-
+      drawRegionalTerrain(region, time);
       context.translate(region.lx, region.ly);
 
       context.strokeStyle = hexToRgba(region.color, 0.65);
@@ -13898,11 +13887,11 @@
 
         for (let i = -55; i <= 55; i += 22) context.fillRect(i, -34, 12, 68);
 
-      } else if (region.pattern === "R") {
+      } else if (region.pattern === "S") {
 
         for (const r of [16, 29, 42]) { context.beginPath(); context.arc(0, 0, r, 0, TAU); context.stroke(); }
 
-      } else if (region.pattern === "G") {
+      } else if (region.pattern === "D") {
 
         for (let x = -50; x <= 50; x += 25) for (const y of [-23, 0, 23]) {
 
@@ -13930,13 +13919,15 @@
 
         context.fillStyle = "#f2f2f2"; context.font = "700 9px monospace";
 
-        context.fillText("E", 105, 3);
+        context.fillText("A", 105, 3);
 
       }
 
       context.restore();
 
     }
+
+    drawRegionalTerrain(CENTRAL_REGION, time);
 
     for (const tower of towers) {
 
@@ -14080,7 +14071,7 @@
 
       if (distance(player.x, player.y, tx, ty) < 140 && (tower.jamCooldown || 0) <= G.time) {
 
-        context.fillStyle = "#f2f2f2"; context.font = "700 10px monospace"; context.textAlign = "center"; context.fillText("OVERRIDE [E]", tx, ty - 18);
+        context.fillStyle = "#f2f2f2"; context.font = "700 10px monospace"; context.textAlign = "center"; context.fillText("AUTO OVERRIDE", tx, ty - 18);
 
       }
 
@@ -14124,7 +14115,7 @@
 
       [m?.type === "escort" && m.started && !m.done && m.destination, "ESCORT EXIT", "#f2f2f2"],
 
-      [sandboxRun.extraction, "EXTRACTION " + (sandboxRun.extracting ? Math.floor(sandboxRun.extractProgress || 0) + "/8s" : "[E]"), "#ffd66b"]
+      [sandboxRun.extraction, "EXTRACTION " + (sandboxRun.extracting ? Math.floor(sandboxRun.extractProgress || 0) + "/8s" : "AUTO"), "#ffd66b"]
 
     ];
 
@@ -14444,7 +14435,7 @@
 
             mission: { ...sandboxRun.mission, unit: { x: sandboxRun.mission.unit.x, y: sandboxRun.mission.unit.y, hp: sandboxRun.mission.unit.hp } },
 
-            gear: { ...sandboxRun.gear }, discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size } : null, shots: { ...sandboxFireCounts }, buffs: { ...sandboxBuffs }, pickups: pickups.map(p => ({ type: p.type, x: p.x, y: p.y })) } : null,
+            region: sandboxRun.currentRegion, burnTime: sandboxRun.burnTime || 0, rocks: walls.filter(w => w.kind === "rock").length, gear: { ...sandboxRun.gear }, discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size } : null, shots: { ...sandboxFireCounts }, buffs: { ...sandboxBuffs }, pickups: pickups.map(p => ({ type: p.type, x: p.x, y: p.y })) } : null,
 
           hp: player ? player.hp : null,
 
@@ -14700,6 +14691,7 @@
 
         },
 
+        setMagazine: (amount) => { if (player) getWeaponState().mag = Math.max(0, Math.floor(amount)); },
         fire: () => tryFire(),
 
       };
