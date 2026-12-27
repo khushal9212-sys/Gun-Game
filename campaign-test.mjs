@@ -36,10 +36,25 @@ try {
      await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit2',key:'2'});
      if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='pistol')throw Error('Jam allowed switching');
    }
+   if(stage===0){
+     const relay=state.mission.points[0];
+     await evalJS('__IRON_VEIL__.setPlayer('+relay.x+','+relay.y+'); __IRON_VEIL__.tickCampaign(.1)');
+     if((await get()).mission.phase!=='defend')throw Error('Relay did not activate');
+     await evalJS('__IRON_VEIL__.tickCampaign(3.1)');
+     if(!(await get()).mission.eventTriggered)throw Error('Skyfall did not trigger');
+     await evalJS('__IRON_VEIL__.tickCampaign(5)');
+     if((await get()).mission.phase!=='towers')throw Error('Defense did not finish');
+   }
    for(let t=0;t<3;t++)await evalJS('__IRON_VEIL__.damageTower('+t+',100000)');
    await evalJS('__IRON_VEIL__.tickCampaign(0)');
    state=await get();
    if(!state.mission.ready)throw Error('Relay not ready');
+   if(stage===0){
+     if(state.mission.phase!=='extract')throw Error('Extraction not started');
+     const exit=state.mission.points[1];
+     await evalJS('__IRON_VEIL__.setPlayer('+exit.x+','+exit.y+'); __IRON_VEIL__.tickCampaign(4.1)');
+     continue;
+   }
    const visits=[1,3].includes(stage)?2:1;
    for(let j=0;j<visits;j++){
      const p=state.mission.points[j];

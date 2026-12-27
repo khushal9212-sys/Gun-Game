@@ -451,7 +451,7 @@
   }
   function setupCampaignStage() {
     const stage=CAMPAIGN_STAGES[campaignStage];
-    campaignMission={progress:0,visits:0,ready:false};
+    campaignMission={progress:0,visits:0,ready:false,phase:"approach",elapsed:0,eventTriggered:false};
     regionHeat=0;regionJammed=false;
     const difficulty={easy:.8,normal:1,hard:1.25}[campaignDifficulty]||1;
     for(const tower of towers) {
@@ -480,13 +480,63 @@
     campaignMission.points=[findFreeNear({x:2520,y:1250},0,160),findFreeNear({x:1100,y:780},0,160)];
     updateTowerPips();
     announce("MISSION "+padNumber(campaignStage+1)+" // "+stage.name.toUpperCase(),
-      currentTerrain().name.toUpperCase()+" // DISABLE THE TOWERS", "amber");
+      currentTerrain().name.toUpperCase()+(campaignStage===0?" // REACH THE RELAY":" // DISABLE THE TOWERS"), "amber");
   }
   function campaignPoint(index=0) {
     return campaignMission?.points?.[index];
   }
+  function deployRelaySquad() {
+    const relay=campaignPoint(0);
+    const count=campaignDifficulty==="hard"?4:campaignDifficulty==="easy"?2:3;
+    for(let i=0;i<count;i++){
+      const side=i%2===0?1:-1;
+      const point=findFreeNear({x:relay.x+side*(300+Math.floor(i/2)*75),y:relay.y-160+Math.floor(i/2)*260},15,100);
+      const bot=spawnEnemy(i===2?"brute":"scout",point);
+      bot.campaignRole=i===2?"guard":side===1?"east":"west";
+      bot.spawnTime=1;
+    }
+  }
+  function updateRelayEncounter(dt) {
+    const m=campaignMission, relay=campaignPoint(0), exit=campaignPoint(1);
+    const near=p=>distance(player.x,player.y,p.x,p.y)<85;
+    if(m.phase==="approach"){
+      if(near(relay)){
+        m.phase="defend";m.progress=0;m.elapsed=0;
+        deployRelaySquad();
+        announce("RELAY ACTIVATED","HOLD THE RELAY FOR 8 SECONDS","amber");
+      }
+      return;
+    }
+    if(m.phase==="defend"){
+      m.elapsed+=dt;
+      if(near(relay)) m.progress=Math.min(8,m.progress+dt);
+      if(!m.eventTriggered && m.elapsed>=3){
+        m.eventTriggered=true;
+        sandboxHazards.push({x:relay.x,y:relay.y,radius:105,timer:2,max:2,damage:12,type:"air"});
+        deployRelaySquad();
+        announce("SKYFALL INBOUND","LEAVE THE MARKED ZONE, THEN RETURN","danger");
+      }
+      if(m.progress>=8){
+        m.phase="towers";m.ready=true;
+        announce("RELAY SECURED","DISABLE THE WATCHTOWERS","teal");
+      }
+      return;
+    }
+    if(m.phase==="towers"){
+      if(!towers.some(t=>t.alive)){
+        m.phase="extract";m.progress=0;
+        announce("TOWERS OFFLINE","REACH THE EXTRACTION BEACON","teal");
+      }
+      return;
+    }
+    if(m.phase==="extract"){
+      m.progress=near(exit)?Math.min(4,m.progress+dt):0;
+      if(m.progress>=4) completeCampaignStage();
+    }
+  }
   function updateCampaignMission(dt) {
     if(G.mode!=="campaign" || !campaignMission || G.end) return;
+    if(campaignStage===0){updateRelayEncounter(dt);return;}
     const m=campaignMission, stage=CAMPAIGN_STAGES[campaignStage];
     const remaining=towers.filter(t=>t.alive).length;
     if(remaining) return;
@@ -506,21 +556,26 @@
     if(G.mode!=="campaign" || !campaignMission) return;
     const stage=CAMPAIGN_STAGES[campaignStage], m=campaignMission;
     const title=document.querySelector(".obj-title");
-    const task=!m.ready?"DISABLE THE WATCHTOWERS":stage.objective==="visit"
+    const relayTask=m.phase==="approach"?"REACH THE RELAY":m.phase==="defend"?
+      "DEFEND RELAY "+Math.floor(m.progress)+"/8s":m.phase==="extract"?
+      "EXTRACT "+Math.floor(m.progress)+"/4s":"DISABLE TOWERS "+towers.filter(t=>t.alive).length+"/3";
+    const task=campaignStage===0?relayTask:!m.ready?"DISABLE THE WATCHTOWERS":stage.objective==="visit"
       ? "ACTIVATE RELAYS "+m.visits+"/2" : "HOLD RELAY "+Math.floor(m.progress)+"/"+stage.seconds+"s";
     title.textContent="MISSION "+padNumber(campaignStage+1)+" / 05 · "+task;
     const region=document.getElementById("campaign-region");
     if(region) region.textContent=currentTerrain().name+" · "+campaignDifficulty.toUpperCase();
   }
   function drawCampaignGuidance() {
-    if(G.mode!=="campaign" || !campaignMission || !campaignMission.ready || G.state!=="playing") return;
-    const p=campaignPoint(campaignMission.visits);
+    if(G.mode!=="campaign" || !campaignMission || G.state!=="playing") return;
+    const m=campaignMission;
+    if(campaignStage===0 ? m.phase==="towers" : !m.ready) return;
+    const p=campaignPoint(campaignStage===0?(m.phase==="extract"?1:0):m.visits);
     if(!p) return;
     context.save();context.strokeStyle="#ffd078";context.fillStyle="rgba(255,190,90,.13)";
     context.lineWidth=3;context.setLineDash([8,5]);context.beginPath();
     context.arc(p.x,p.y,78,0,TAU);context.fill();context.stroke();context.setLineDash([]);
     context.fillStyle="#ffd078";context.font="700 15px monospace";context.textAlign="center";
-    context.fillText("RELAY",p.x,p.y-90);context.restore();
+    context.fillText(campaignStage===0 && m.phase==="extract"?"EXTRACTION":"RELAY",p.x,p.y-90);context.restore();
   }
 
   function updateCampaignTowers(dt) {
@@ -7120,6 +7175,7 @@
     addRing(point.x, point.y, 8, 34, "rgba(255, 110, 80, 0.45)", 0.42);
 
     addSparks(point.x, point.y, "#ff7b62", 6, 70);
+    return enemy;
 
   }
 
@@ -7295,6 +7351,24 @@
 
       }
 
+      // Relay squads approach from opposite sides before engaging nearby.
+      if(G.mode==="campaign" && campaignStage===0 && enemy.campaignRole && campaignMission){
+        const relay=campaignPoint(0);
+        if(playerDistance>260 && relay){
+          const side=enemy.campaignRole==="east"?1:enemy.campaignRole==="west"?-1:0;
+          const goal={x:relay.x+side*140,y:relay.y+(side?0:-120)};
+          if(distance(enemy.x,enemy.y,goal.x,goal.y)>65){
+            enemy.pathTimer-=dt;
+            if(enemy.pathTimer<=0 || !enemy.path){
+              enemy.path=findPathToPlayer(enemy,goal);enemy.pathIndex=0;enemy.pathTimer=.8;
+            }
+            while(enemy.path && enemy.pathIndex<enemy.path.length &&
+              distance(enemy.x,enemy.y,enemy.path[enemy.pathIndex].x,enemy.path[enemy.pathIndex].y)<25) enemy.pathIndex++;
+            const waypoint=enemy.path?.[enemy.pathIndex]||goal;
+            desiredAngle=Math.atan2(waypoint.y-enemy.y,waypoint.x-enemy.x);
+          }
+        }
+      }
       const steerAngle = steerEnemy(enemy, desiredAngle);
 
       const roleSpeed = profile && enemy.type === "scout" ? 1.15 : 1;
