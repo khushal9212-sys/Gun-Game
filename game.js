@@ -441,12 +441,12 @@
     const wasJammed=regionJammed;
     if(regionHeat>=4) regionJammed=true;
     if(regionHeat<=1) regionJammed=false;
-    if(regionJammed && !wasJammed) {player.reloadTimer=0;announce("HEAT JAM","LEAVE ASHFALL TO COOL AND SWITCH","danger");}
+    if(regionJammed && !wasJammed) announce("HEAT LOCK","FIRING ACTIVE · MANUAL SWITCHING LOCKED","danger");
     if(!regionJammed && wasJammed) announce("SYSTEM COOLED","WEAPON CONTROLS RESTORED","teal");
     const el=document.getElementById("heat-status");
     if(el) {
       el.classList.toggle("is-hidden",regionHeat<=0);
-      el.textContent=regionJammed?"HEAT JAM · EXIT TO COOL":"HEAT "+Math.ceil(regionHeat/4*100)+"%";
+      el.textContent=regionJammed?"SWITCH LOCK · EXIT TO COOL":"HEAT "+Math.ceil(regionHeat/4*100)+"%";
     }
   }
   function setupCampaignStage() {
@@ -3454,7 +3454,7 @@
     run.regionEventTimer = (run.regionEventTimer || 0)-dt;
     if(run.regionEventTimer<=0) {
       run.regionEventTimer=30; run.regionEventTime=8;
-      const messages={F:["HEAT SURGE","Jamming builds faster."], S:["WHITEOUT","Visibility is reduced."],
+      const messages={F:["HEAT SURGE","Switch lock builds faster."], S:["WHITEOUT","Visibility is reduced."],
         D:["SANDSTORM","Aim spread is increased."], M:["ROCKFALL","Watch the marked impact zone."],
         C:["CITADEL ALERT","Enemy deployments are accelerated."]};
       const msg=messages[region.pattern]; announce(msg[0],msg[1],"amber");
@@ -4803,7 +4803,7 @@
 
 
   const ATLAS_DETAILS = {
-    foundry: ["Ashfall", "Heat jam", "Heat builds while you stay. After 4 seconds your weapon jams and switching locks until you cool down outside."],
+    foundry: ["Ashfall", "Switch lock", "Heat builds while you stay. After 4 seconds manual switching locks. You can still fire. Empty magazines switch to the default gun."],
     coast: ["Frostgrave", "Slow movement", "Deep snow reduces movement speed by 35% everywhere in the region."],
     greenworks: ["Dune", "Fog and unsteady aim", "Dense fog reduces visibility and sand increases shot spread throughout the region."],
     vault: ["Ironspine", "Dense obstacles", "Rock formations create narrow routes and frequent cover."],
@@ -5378,9 +5378,9 @@
 
 
 
-  function selectWeapon(key) {
+  function selectWeapon(key, heatFallback=false) {
 
-    if (G.state !== "playing" || G.end || !player || !loadout.includes(key) || player.weapon === key || regionJammed) return;
+    if (G.state !== "playing" || G.end || !player || !loadout.includes(key) || player.weapon === key || (regionJammed && !(heatFallback && key===loadout[0]))) return;
 
     player.weapon = key;
 
@@ -5473,6 +5473,16 @@
   function handleEmptyMagazine() {
     const state=getWeaponState();
     if(state.mag>0) return;
+    if(regionJammed && player.weapon!==loadout[0]){
+      selectWeapon(loadout[0],true);
+      if(getWeaponState().mag===0) startReload();
+      return;
+    }
+    if(regionJammed){
+      if(state.reserve===Infinity || state.reserve>0) startReload();
+      else if(player.emptyTimer<=0){player.emptyTimer=.35;Sound.empty();}
+      return;
+    }
     if(state.reserve===Infinity || state.reserve>0){
       startReload();
       return;
@@ -5496,7 +5506,7 @@
 
     if (G.state !== "playing" || G.end || !player || !player.alive) return;
 
-    if (player.fireCooldown > 0 || player.reloadTimer > 0 || regionJammed) return;
+    if (player.fireCooldown > 0 || player.reloadTimer > 0) return;
 
     const def = getWeaponDef();
 

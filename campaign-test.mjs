@@ -44,11 +44,21 @@ try {
    let state=await get();
    if(state.stage!==stage)throw Error('Stage mismatch '+JSON.stringify(state));
    if(stage===2){
-     await evalJS('__IRON_VEIL__.tickTerrain(4.2)');
-     if(!(await get()).jammed)throw Error('Ashfall did not jam');
      await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit2',key:'2'});
      await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit2',key:'2'});
-     if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='pistol')throw Error('Jam allowed switching');
+     await evalJS('__IRON_VEIL__.tickTerrain(4.2)');
+     if(!(await get()).jammed)throw Error('Ashfall did not lock switching');
+     await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit3',key:'3'});
+     await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit3',key:'3'});
+     if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!==slots[1].key)throw Error('Heat lock allowed manual switching');
+     await sleep(250);
+     await evalJS('__IRON_VEIL__.setAmmo(2,5); __IRON_VEIL__.fire()');
+     let shot=await evalJS('__IRON_VEIL__.snapshot()');
+     if(shot.player.weapon!==slots[1].key || shot.player.mag!==1)throw Error('Heat lock blocked firing');
+     await sleep(250);
+     await evalJS('__IRON_VEIL__.fire()');
+     shot=await evalJS('__IRON_VEIL__.snapshot()');
+     if(shot.player.weapon!==slots[0].key)throw Error('Empty magazine did not return to default');
    }
    if(stage===0){
      const relay=state.mission.points[0];
