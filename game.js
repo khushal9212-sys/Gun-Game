@@ -5470,6 +5470,28 @@
 
 
 
+  function handleEmptyMagazine() {
+    const state=getWeaponState();
+    if(state.mag>0) return;
+    if(state.reserve===Infinity || state.reserve>0){
+      startReload();
+      return;
+    }
+    const current=loadout.indexOf(player.weapon);
+    const next=Array.from({length:loadout.length-1},(_,i)=>
+      loadout[(current+i+1)%loadout.length]
+    ).find(key=>{
+      const ammo=player.weapons[key];
+      return ammo.mag>0 || ammo.reserve===Infinity || ammo.reserve>0;
+    });
+    if(next){
+      selectWeapon(next);
+      if(player.weapon===next && getWeaponState().mag===0) startReload();
+    } else if(player.emptyTimer<=0){
+      player.emptyTimer=.35;Sound.empty();
+    }
+  }
+
   function tryFire() {
 
     if (G.state !== "playing" || G.end || !player || !player.alive) return;
@@ -5482,25 +5504,10 @@
 
 
 
-    if (state.mag <= 0) {
-
-      if (state.reserve === Infinity || state.reserve > 0) {
-
-        startReload();
-
-      } else if (player.emptyTimer <= 0) {
-
-        player.emptyTimer = 0.35;
-
-        Sound.empty();
-
-      }
-
+    if(state.mag<=0){
+      handleEmptyMagazine();
       return;
-
     }
-
-
 
     const movingPenalty = player.moving ? 1.32 : 1;
 
@@ -5590,14 +5597,7 @@
 
 
 
-    if (state.mag === 0) {
-      const current = loadout.indexOf(player.weapon);
-      const next = Array.from({length: loadout.length - 1}, (_, i) =>
-        loadout[(current + i + 1) % loadout.length]
-      ).find(key => player.weapons[key].mag > 0);
-      if (next) selectWeapon(next);
-      else if (state.reserve === Infinity || state.reserve > 0) startReload();
-    }
+    if(state.mag===0) handleEmptyMagazine();
 
     updateHud(true);
 
@@ -15171,6 +15171,7 @@
         career: () => ({...career,rank:currentRank().name}),
         finishSandbox: () => { if(G.mode==="sandbox") finishSandboxRun(false); },
         setMagazine: (amount) => { if (player) getWeaponState().mag = Math.max(0, Math.floor(amount)); },
+        setAmmo: (mag,reserve) => { if(player){const a=getWeaponState();a.mag=mag;a.reserve=reserve;} },
         fire: () => tryFire(),
 
       };
