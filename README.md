@@ -37,7 +37,7 @@ From the main menu, choose **Tower Assault** for the campaign, **Sandbox** for f
 
 ## Tower Assault controls
 
-Hold the right mouse button to aim and the left mouse button to fire. Both can be held together. Without aiming, movement sets the facing direction.
+Move the mouse to aim freely. Hold the left mouse button to fire and use the wheel to switch weapons.
 
 
 
@@ -47,9 +47,9 @@ Hold the right mouse button to aim and the left mouse button to fire. Both can b
 
 | `W A S D` or arrow keys | Move |
 
-| Right mouse button (hold) | Aim with reduced spread |
+| Mouse movement | Aim |
 
-| Left mouse button (hold) | Fire in the current direction |
+| Left mouse button (hold) | Fire |
 
 | Mouse wheel or `1`–`6` | Switch weapon |
 
