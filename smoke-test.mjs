@@ -108,12 +108,12 @@ try {
     JSON.stringify((() => {
       const button = document.getElementById("start-btn").getBoundingClientRect();
       const brief = document.querySelector(".briefing").getBoundingClientRect();
-      const footer = document.querySelector(".menu-footer").getBoundingClientRect();
+      const footer = document.querySelector(".difficulty-control").getBoundingClientRect();
       return {
         viewport: [innerWidth, innerHeight],
         button: [button.x, button.y, button.width, button.height],
         briefing: [brief.x, brief.y, brief.width, brief.height],
-        footerBottom: footer.bottom,
+        difficultyBottom: footer.bottom,
         menuVisible: !document.getElementById("menu-screen").classList.contains("is-hidden")
       };
     })())

@@ -26,7 +26,7 @@ Open `index.html` in Chrome, Edge, or Firefox.
 
 
 
-Phones and tablets automatically show touch controls. Landscape is recommended. Use the left stick to move and the right stick to aim and fire. The Fire button also fires in the last aim direction. Use the on-screen buttons for weapons, reload, dash, interaction, map and pause. Touch controls can be switched on or off in the main menu. Local duel supports two touch sticks and separate fire buttons.
+Phones and tablets automatically show touch controls. Landscape is recommended. Use the left stick to move and the right stick to aim and fire. The Fire button also fires in the last aim direction. Use the on-screen buttons for weapons, reload, dash, interaction, map and pause. Local duel supports two touch sticks and separate fire buttons.
 
 Desktop browsers support a keyboard and mouse.
 

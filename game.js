@@ -933,7 +933,6 @@
 
     endMenuButton: document.getElementById("end-menu-btn"),
 
-    menuBest: document.getElementById("menu-best"),
 
     pauseWave: document.getElementById("pause-wave"),
 
@@ -1420,18 +1419,15 @@
   }
 
   function bindTouchControls() {
-    const select = document.getElementById("touch-mode");
     const coarse = window.matchMedia("(pointer: coarse)");
+    const noHover = window.matchMedia("(hover: none)");
     function applyMode() {
-      touchEnabled = select.value === "on" || (select.value === "auto" && (coarse.matches ||
-        (navigator.maxTouchPoints > 0 && window.matchMedia("(hover: none)").matches)));
+      touchEnabled = coarse.matches || (navigator.maxTouchPoints > 0 && noHover.matches);
       document.body.classList.toggle("touch-enabled", touchEnabled);
       resetTouchInput();
     }
-    select.value = safeStorageGet("iron-veil-touch-mode", "auto");
-    if (!["auto", "on", "off"].includes(select.value)) select.value = "auto";
-    select.addEventListener("change", () => { safeStorageSet("iron-veil-touch-mode", select.value); applyMode(); });
     if (coarse.addEventListener) coarse.addEventListener("change", applyMode);
+    if (noHover.addEventListener) noHover.addEventListener("change", applyMode);
     applyMode();
     document.querySelectorAll("[data-stick]").forEach(el => {
       const name = el.dataset.stick;
@@ -4414,7 +4410,6 @@
 
   function updateBestLabels() {
 
-    dom.menuBest.textContent = scoreText(G.best);
 
     dom.endBest.textContent = scoreText(G.best);
 
@@ -4443,7 +4438,32 @@
     button.setAttribute("aria-expanded", String(open));
   }
 
+  const BOT_GUIDE = {
+    grunt: ["Grunt", "Line unit", "#ff7b62", "A balanced bot that advances with its squad and engages at medium range."],
+    scout: ["Scout", "Flanker", "#72e4ff", "A fast, light bot that moves closer and helps the squad approach from different angles."],
+    brute: ["Brute", "Heavy unit", "#ffb25e", "A slow, durable bot. In Sandbox, its marked rear weak point takes extra damage."],
+    defender: ["Defender", "Standoff unit", "#ffce74", "A durable bot that prefers more distance and helps hold space for its squad."],
+    support: ["Support", "Healer", "#8affaa", "A lighter bot that stays farther back and periodically restores health to nearby allies."],
+    elite: ["Elite", "Veteran unit", "#dc9aff", "A powerful late-round bot that speeds up when its health falls low."]
+  };
+
   function bindConsoleUI() {
+    document.getElementById("menu-sound-toggle").addEventListener("click", toggleSound);
+    const botOptions = Array.from(document.querySelectorAll(".bot-options button"));
+    function selectBot(id) {
+      const bot = BOT_GUIDE[id];
+      if (!bot) return;
+      for (const option of botOptions) option.setAttribute("aria-pressed", String(option.dataset.bot === id));
+      document.getElementById("bot-name").textContent = bot[0];
+      document.getElementById("bot-role").textContent = bot[1];
+      document.getElementById("bot-description").textContent = bot[3];
+      document.querySelector(".bot-detail").style.setProperty("--bot-color", bot[2]);
+    }
+    botOptions.forEach(option => {
+      option.style.setProperty("--bot-color", BOT_GUIDE[option.dataset.bot][2]);
+      option.addEventListener("click", () => selectBot(option.dataset.bot));
+    });
+    selectBot("grunt");
     const options = Array.from(document.querySelectorAll(".region-options button"));
     function selectRegion(id) {
       const detail = ATLAS_DETAILS[id];
@@ -4976,6 +4996,8 @@
     dom.soundToggle.classList.toggle("is-muted", muted);
 
     dom.soundToggle.setAttribute("aria-pressed", String(!muted));
+    document.getElementById("menu-sound-state").textContent = muted ? "OFF" : "ON";
+    document.getElementById("menu-sound-toggle").setAttribute("aria-pressed", String(!muted));
 
   }
 
