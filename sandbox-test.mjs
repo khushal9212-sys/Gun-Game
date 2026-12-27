@@ -140,6 +140,8 @@ try {
  if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='echo')throw Error('Echo missing');
  await key('Digit3','3');
  if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!=='comet')throw Error('Comet missing');
+ const visibleSlots=await evalJS("Array.from(document.querySelectorAll('.weapon-slots .slot')).map(e=>e.dataset.weapon)");
+ if(JSON.stringify(visibleSlots)!==JSON.stringify(['pistol','echo','comet']))throw Error('HUD loadout mismatch '+JSON.stringify(visibleSlots));
  await evalJS('__IRON_VEIL__.damageTower(6, 100000)');
  if((await evalJS('__IRON_VEIL__.snapshot()')).towers[6].alive)throw Error('Boss did not fall');
  const before=(await evalJS('__IRON_VEIL__.career()')).kills;

@@ -404,12 +404,17 @@
     return null;
   }
   function updateLoadoutUI() {
-    const slots=Array.from(document.querySelectorAll(".slot[data-weapon]"));
-    for(const el of slots) {
-      const index=loadout.indexOf(el.dataset.weapon);
-      el.classList.toggle("is-hidden",index<0);
-      if(index>=0) { el.querySelector("kbd").textContent=String(index+1);el.style.order=String(index); }
-    }
+    const slots=Array.from(document.querySelectorAll(".weapon-slots .slot"));
+    const labels={pistol:"M9",smg:"VX-9",shotgun:"BR-12",prism:"PRISM",nova:"NOVA",arc:"ARC",echo:"ECHO",comet:"COMET"};
+    slots.forEach((el,index)=>{
+      const key=loadout[index], def=WEAPONS[key];
+      el.dataset.weapon=key;
+      el.classList.remove("is-hidden");
+      el.querySelector("kbd").textContent=String(index+1);
+      el.querySelector("span").textContent=labels[key] || key.toUpperCase();
+      el.querySelector("small").textContent=def.startReserve===Infinity?"∞":String(def.startReserve);
+      el.setAttribute("aria-label","Select "+def.name);
+    });
   }
   function bindLoadout() {
     const holder=document.getElementById("loadout-selectors");

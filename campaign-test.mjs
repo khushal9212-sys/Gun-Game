@@ -19,6 +19,11 @@ try {
  for(let i=0;i<150;i++){if(await evalJS('typeof __IRON_VEIL__ !== "undefined"'))break;await sleep(100);}
  await evalJS('__IRON_VEIL__.start(); __IRON_VEIL__.setInvincible(true)');
  const get=()=>evalJS('__IRON_VEIL__.campaign()');
+ const slots=await evalJS("Array.from(document.querySelectorAll('.weapon-slots .slot')).map(e=>({key:e.dataset.weapon,visible:getComputedStyle(e).display!=='none'}))");
+ if(slots.length!==3||slots.some(s=>!s.visible)||new Set(slots.map(s=>s.key)).size!==3)throw Error('Invalid visible slots '+JSON.stringify(slots));
+ await send('Input.dispatchKeyEvent',{type:'keyDown',code:'Digit4',key:'4'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit4',key:'4'});
+ if((await evalJS('__IRON_VEIL__.snapshot()')).player.weapon!==slots[0].key)throw Error('Unequipped slot selected');
  const initial=await get();
  if(initial.region!=='Frostgrave'||initial.loadout.length!==3)throw Error('Initial campaign '+JSON.stringify(initial));
  for(let stage=0;stage<5;stage++){
