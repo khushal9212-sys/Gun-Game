@@ -2707,3 +2707,6 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); out
 .console-main h1 em { font-size: .67em; letter-spacing: -.055em; }
 .sandbox-emblem img { width: 100%; height: 100%; object-fit: contain; }
 #run-map { border-radius: 16px 4px 16px 4px; }
+
+.atlas-visual canvas { width: 100%; height: auto; display: block; }
+.atlas-visual { background: #101920; }

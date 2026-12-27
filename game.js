@@ -775,8 +775,6 @@
     { name: "Dune", landmark: "Sand Depot", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#e4ba75", pattern: "D", line: "The sand shifts. So does your aim." },
     { name: "Ironspine", landmark: "Summit Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#b7b5c4", pattern: "M", line: "Every path has a price." }
   ];
-  const mapEmblem = new Image();
-  mapEmblem.src = "assets/boss-mark.svg";
   const CENTRAL_REGION = { name: "Ground Zero", x: 1250, y: 800, w: 1100, h: 900, color: "#ff4655", pattern: "C", line: "No cover lasts forever." };
 
   const TOWER_VARIANTS = {
@@ -3360,27 +3358,15 @@
     const c = map.getContext("2d"), sx = map.width / WORLD.w, sy = map.height / WORLD.h;
 
     c.clearRect(0, 0, map.width, map.height);
-
+    if (window.AssaultTerrain) c.drawImage(window.AssaultTerrain.terrain(), 0, 0, map.width, map.height);
+    c.font = "700 13px monospace"; c.textAlign = "center";
     for (const region of SANDBOX_REGIONS) {
-
-      c.fillStyle = "#132124"; c.fillRect(region.x * sx, region.y * sy, region.w * sx, region.h * sy);
-
-      c.fillStyle = hexToRgba(region.color, 0.22); c.fillRect(region.x * sx, region.y * sy, region.w * sx, region.h * sy);
-
-      c.fillStyle = region.color; c.font = "700 13px monospace"; c.textAlign = "center";
-
-      c.fillText(region.name.toUpperCase(), (region.x + region.w / 2) * sx, (region.y + 70) * sy);
-
-      c.fillRect(region.lx * sx - 3, region.ly * sy - 3, 6, 6);
-
+      c.fillStyle = "#e8e8e8";
+      c.fillText(region.name.toUpperCase(), (region.x + region.w/2)*sx, (region.y+70)*sy);
     }
-
     const central = CENTRAL_REGION;
-    c.fillStyle = "#392126"; c.fillRect(central.x*sx,central.y*sy,central.w*sx,central.h*sy);
-    c.strokeStyle = central.color; c.setLineDash([4, 3]);
-    c.strokeRect(central.x*sx,central.y*sy,central.w*sx,central.h*sy); c.setLineDash([]);
-    c.fillStyle = "#ff7884"; c.font = "700 12px monospace"; c.textAlign = "center";
-    c.fillText("CENTRAL ZONE", (central.x+central.w/2)*sx, (central.y+central.h/2-90)*sy);
+    c.fillStyle = "#ff8790";
+    c.fillText("GROUND ZERO", (central.x+central.w/2)*sx, (central.y+central.h/2-90)*sy);
 
     c.fillStyle = "#58696a";
 
@@ -3408,9 +3394,6 @@
 
     dot(sandboxRun.extraction, "#ffd66b", 6);
 
-    if (mapEmblem.complete && mapEmblem.naturalWidth) {
-      c.drawImage(mapEmblem, (central.x + central.w/2)*sx - 13, (central.y + central.h/2)*sy - 13, 26, 26);
-    }
     dot(player, "#ffffff", 5);
 
   }
@@ -4474,6 +4457,7 @@
       document.getElementById("region-name").textContent = detail[0];
       document.getElementById("region-tag").textContent = detail[1];
       document.getElementById("region-description").textContent = detail[2];
+      window.AssaultTerrain?.drawAtlas(["foundry","coast","greenworks","vault","central"].indexOf(id));
     }
     options.forEach(option => option.addEventListener("click", () => selectRegion(option.dataset.region)));
     selectRegion("foundry");
@@ -13867,6 +13851,42 @@
     context.restore();
   }
 
+  function drawIndustrialFloor(time) {
+    const r = CENTRAL_REGION, step = 96;
+    context.save(); context.beginPath(); context.rect(r.x,r.y,r.w,r.h); context.clip();
+    const x0 = Math.max(r.x,Math.floor(camera.x/step)*step);
+    const y0 = Math.max(r.y,Math.floor(camera.y/step)*step);
+    const x1 = Math.min(r.x+r.w,camera.x+view.w+step);
+    const y1 = Math.min(r.y+r.h,camera.y+view.h+step);
+    for (let x=x0;x<x1;x+=step) for(let y=y0;y<y1;y+=step) {
+      context.fillStyle="rgba(35,42,51,.48)"; context.fillRect(x+2,y+2,step-4,step-4);
+      context.strokeStyle="rgba(12,15,20,.8)"; context.lineWidth=2;
+      context.strokeRect(x+2,y+2,step-4,step-4);
+      context.strokeStyle="rgba(155,170,187,.27)"; context.lineWidth=1;
+      context.beginPath(); context.moveTo(x+5,y+step-6);context.lineTo(x+5,y+5);
+      context.lineTo(x+step-6,y+5);context.stroke();
+      context.fillStyle="rgba(159,173,188,.5)";
+      for(const [dx,dy] of [[8,8],[step-9,8],[8,step-9],[step-9,step-9]]) context.fillRect(x+dx,y+dy,2,2);
+      const n=Math.abs(Math.floor(x/step)*31+Math.floor(y/step)*17);
+      if(n%4===0) {
+        context.fillStyle="rgba(12,18,25,.65)";context.fillRect(x+25,y+34,46,24);
+        context.strokeStyle="rgba(111,127,142,.55)";context.strokeRect(x+25,y+34,46,24);
+        for(let k=0;k<7;k++) context.fillRect(x+29+k*6,y+37,2,18);
+      }
+      if(n%7===0) {
+        const glow=context.createRadialGradient(x+48,y+48,1,x+48,y+48,49);
+        glow.addColorStop(0,"rgba(255,40,60,.25)");glow.addColorStop(1,"rgba(255,40,60,0)");
+        context.fillStyle=glow;context.fillRect(x,y,step,step);
+        context.fillStyle="#ff4050";context.fillRect(x+42,y+46,12,3);
+      }
+      if(n%5===0) {
+        context.strokeStyle="rgba(227,180,87,.38)";context.lineWidth=3;
+        for(let k=0;k<4;k++){context.beginPath();context.moveTo(x+22+k*10,y+73);context.lineTo(x+29+k*10,y+65);context.stroke();}
+      }
+    }
+    context.restore();
+  }
+
   function drawSandboxWorld(time) {
 
     if (G.mode !== "sandbox" || !sandboxRun) return;
@@ -13933,6 +13953,7 @@
     }
 
     drawRegionalTerrain(CENTRAL_REGION, time);
+    drawIndustrialFloor(time);
 
     for (const tower of towers) {
 

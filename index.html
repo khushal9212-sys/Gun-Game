@@ -120,7 +120,7 @@
                 <span class="operation-arrow" aria-hidden="true">→</span>
               </button>
               <button id="sandbox-btn" class="operation-card operation-sandbox" type="button">
-                <span class="operation-icon sandbox-emblem" aria-hidden="true"><img src="assets/boss-mark.svg" alt=""></span>
+                <span class="operation-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 19 8 9l8-4 10 5 3 9-6 7-13 1zM7 19l5-8 6-2 7 5 1 6-6 4-9-1zM12 18l4-5 6 3-2 5-6 1z"/></svg></span>
                 <span class="operation-copy"><b>Sandbox</b><small>Survival · Regions &amp; missions</small></span>
                 <span class="operation-arrow" aria-hidden="true">→</span>
               </button>
@@ -142,27 +142,7 @@
           <aside class="atlas-card briefing" aria-label="Sandbox regional atlas">
             <div class="atlas-header"><div><span class="atlas-kicker">Sandbox / Field atlas</span><h2>Regional overview</h2></div><span class="atlas-id">IV-07</span></div>
             <div class="atlas-visual" aria-hidden="true">
-              <svg viewBox="0 0 420 240" preserveAspectRatio="xMidYMid slice">
-                <defs>
-                  <clipPath id="island-shape"><path d="M35 47 72 28 119 31 151 16 199 25 238 12 276 26 322 21 365 39 388 65 380 91 406 118 391 151 399 178 365 195 335 215 289 209 251 228 213 215 174 229 137 210 94 216 66 194 34 183 42 151 19 126 34 99 22 73Z"/></clipPath>
-                  <pattern id="atlas-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#b8b8b8" stroke-opacity=".13" stroke-width="1"/></pattern>
-                  <pattern id="atlas-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v7" stroke="#fff" stroke-opacity=".09" stroke-width="2"/></pattern>
-                </defs>
-                <rect width="420" height="240" fill="#121212"/>
-                <g clip-path="url(#island-shape)">
-                <g class="atlas-zone" data-region="foundry"><path d="M0 0h210v120H0z" fill="#a53b25" fill-opacity=".35"/><path d="m18 87 37-28-9-24 32 15 24-32m-24 32 35 31 42-20 31 12" fill="none" stroke="#ff7953" stroke-width="3"/></g>
-                <g class="atlas-zone" data-region="coast"><path d="M210 0h210v120H210z" fill="#6095b5" fill-opacity=".32"/><g stroke="#bce7ff" stroke-width="2"><path d="M270 20v30m-13-23 26 16m-26 0 26-16M343 56v30m-13-23 26 16m-26 0 26-16M385 16v24m-10-18 20 12m-20 0 20-12"/></g></g>
-                <g class="atlas-zone" data-region="greenworks"><path d="M0 120h210v120H0z" fill="#9e763b" fill-opacity=".32"/><path d="M12 161q35-20 70 0t70 0 50 0M12 180q35-20 70 0t70 0 50 0M12 199q35-20 70 0t70 0 50 0" fill="none" stroke="#e4ba75" stroke-width="2"/></g>
-                <g class="atlas-zone" data-region="vault"><path d="M210 120h210v120H210z" fill="#625973" fill-opacity=".35"/><path d="m220 211 37-64 32 41 24-31 50 54z m37-64 5 45 27-4m24-31 8 32 42 22" fill="none" stroke="#b7b5c4" stroke-width="2"/></g>
-                <rect width="420" height="240" fill="url(#atlas-grid)"/><rect width="420" height="240" fill="url(#atlas-hatch)"/>
-                <path d="M210 0v240M0 120h420" stroke="#bdbdbd" stroke-opacity=".4" stroke-dasharray="4 5"/>
-                <path d="M61 58 153 78 211 125 303 162 358 181M211 125 272 55 344 44M211 125 124 179 65 201" fill="none" stroke="#e0e0e0" stroke-opacity=".38" stroke-dasharray="5 5"/>
-                <g fill="#141414" stroke-width="2"><circle cx="61" cy="58" r="6" stroke="#ff4655"/><circle cx="344" cy="44" r="6" stroke="#e2e2e2"/><circle cx="65" cy="201" r="6" stroke="#a6a6a6"/><circle cx="358" cy="181" r="6" stroke="#d68391"/></g>
-                <g class="atlas-zone" data-region="central"><rect x="146" y="77" width="128" height="86" fill="#392126" stroke="#ff4655" stroke-dasharray="5 4"/></g>
-                </g>
-                <path d="M35 47 72 28 119 31 151 16 199 25 238 12 276 26 322 21 365 39 388 65 380 91 406 118 391 151 399 178 365 195 335 215 289 209 251 228 213 215 174 229 137 210 94 216 66 194 34 183 42 151 19 126 34 99 22 73Z" fill="none" stroke="#a85a60" stroke-width="2"/>
-                <image href="assets/boss-mark.svg" x="185" y="91" width="50" height="50"/>
-              </svg>
+              <canvas id="terrain-atlas" width="720" height="500" aria-label="Shaded terrain overview of the five regions"></canvas>
               <span class="atlas-map-label">TACTICAL MAP</span><span class="atlas-map-scale">N ↑</span>
             </div>
             <div class="region-options" role="group" aria-label="Preview a region">
@@ -271,6 +251,7 @@
   </div>
   <button id="sound-toggle" class="sound-toggle" type="button" aria-label="Toggle sound"><span class="sound-icon" aria-hidden="true"></span>Audio <b id="sound-state">ON</b></button>
 </main>
+<script src="terrain.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
