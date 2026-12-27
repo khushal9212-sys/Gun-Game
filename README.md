@@ -145,7 +145,7 @@ Move the mouse to aim freely. Hold the left mouse button to fire and use the whe
 
 - Tab opens the world map and shows equipped items and active set bonuses. Choose equipment after missions or when collecting equipment caches. Weapon, armor and utility slots offer tradeoffs. Two matching items activate a set bonus.
 
-- Firelands causes lingering burn damage, Snowfields reduces movement speed, Dune increases shot spread, and Mountains contains dense rock obstacles. The Central Zone has no terrain penalty and attracts more enemies. Effects apply throughout each region. Landmarks and terminals activate automatically when approached.
+- Ashfall causes lingering burn damage, Frostgrave reduces movement speed, Dune increases shot spread, and Ironspine contains dense rock obstacles. The Ground Zero has no terrain penalty and attracts more enemies. Effects apply throughout each region. Landmarks and terminals activate automatically when approached.
 
 - Bots deploy in visible groups, share recent sightings, patrol mission areas and choose different positions by role. They replan when stuck and adjust their approach when they detect repeated player routes. Heavy bots have marked weak points.
 

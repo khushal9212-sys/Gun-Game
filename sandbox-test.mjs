@@ -121,13 +121,13 @@ try {
  await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Digit3',key:'3'});
  await sleep(350);
  // Region effects are positional and persist outside the fire region briefly.
- for (const [x,y,name] of [[500,500,'Firelands'],[1800,1260,'Central Zone'],[2750,550,'Snowfields'],[500,2100,'Dune'],[3100,2150,'Mountains']]) {
+ for (const [x,y,name] of [[500,500,'Ashfall'],[1800,1260,'Ground Zero'],[2750,550,'Frostgrave'],[500,2100,'Dune'],[3100,2150,'Ironspine']]) {
    await evalJS('__IRON_VEIL__.setPlayer('+x+','+y+')');
    await sleep(180);
    const region=(await evalJS('__IRON_VEIL__.snapshot()')).sandbox.run;
    if(region.region!==name)throw Error('Region mismatch: '+JSON.stringify(region));
-   if(name==='Central Zone' && region.burnTime<=0)throw Error('Burn did not linger');
-   if(name==='Mountains' && region.rocks<10)throw Error('Mountain obstacles missing');
+   if(name==='Ground Zero' && region.burnTime<=0)throw Error('Burn did not linger');
+   if(name==='Ironspine' && region.rocks<10)throw Error('Mountain obstacles missing');
  }
  await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
  const empty=await evalJS('__IRON_VEIL__.snapshot()');

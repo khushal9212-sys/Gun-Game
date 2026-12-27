@@ -770,12 +770,12 @@
   });
 
   const SANDBOX_REGIONS = [
-    { name: "Firelands", landmark: "Ember Station", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff6948", pattern: "F", line: "Heat burns over time. Leave quickly." },
-    { name: "Snowfields", landmark: "Frost Relay", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#a8dfff", pattern: "S", line: "Deep snow reduces movement speed." },
-    { name: "Dune", landmark: "Sand Depot", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#e4ba75", pattern: "D", line: "Sand disrupts aim and increases spread." },
-    { name: "Mountains", landmark: "Summit Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#b7b5c4", pattern: "M", line: "Rock formations crowd the terrain." }
+    { name: "Ashfall", landmark: "Ember Station", lx: 650, ly: 330, x: 0, y: 0, w: 1800, h: 1250, color: "#ff6948", pattern: "F", line: "Fire rains. Death follows." },
+    { name: "Frostgrave", landmark: "Frost Relay", lx: 3020, ly: 300, x: 1800, y: 0, w: 1800, h: 1250, color: "#a8dfff", pattern: "S", line: "It slows you. Not them." },
+    { name: "Dune", landmark: "Sand Depot", lx: 620, ly: 1740, x: 0, y: 1250, w: 1800, h: 1250, color: "#e4ba75", pattern: "D", line: "The sand shifts. So does your aim." },
+    { name: "Ironspine", landmark: "Summit Vault", lx: 2650, ly: 2070, x: 1800, y: 1250, w: 1800, h: 1250, color: "#b7b5c4", pattern: "M", line: "Every path has a price." }
   ];
-  const CENTRAL_REGION = { name: "Central Zone", x: 1250, y: 800, w: 1100, h: 900, color: "#ff4655", pattern: "C", line: "Heavy enemy activity. Keep moving." };
+  const CENTRAL_REGION = { name: "Ground Zero", x: 1250, y: 800, w: 1100, h: 900, color: "#ff4655", pattern: "C", line: "No cover lasts forever." };
 
   const TOWER_VARIANTS = {
 
@@ -3129,7 +3129,7 @@
 
     const region = sandboxRegion(point.x, point.y);
 
-    const preferred = { "Firelands": "defense", "Snowfields": "retrieval", "Dune": "escort", "Mountains": "retrieval", "Central Zone": "defense" }[region.name];
+    const preferred = { "Ashfall": "defense", "Frostgrave": "retrieval", "Dune": "escort", "Ironspine": "retrieval", "Ground Zero": "defense" }[region.name];
 
     const index = sandboxRun.missionDeck.indexOf(preferred);
 
@@ -4398,11 +4398,11 @@
 
 
   const ATLAS_DETAILS = {
-    foundry: ["Firelands", "Burn damage", "Heat damages you throughout the region. Burning continues for 4 seconds after leaving."],
-    coast: ["Snowfields", "Slow movement", "Deep snow reduces movement speed by 35% everywhere in the region."],
+    foundry: ["Ashfall", "Burn damage", "Heat damages you throughout the region. Burning continues for 4 seconds after leaving."],
+    coast: ["Frostgrave", "Slow movement", "Deep snow reduces movement speed by 35% everywhere in the region."],
     greenworks: ["Dune", "Unsteady aim", "Sand increases shot spread throughout the region."],
-    vault: ["Mountains", "Dense obstacles", "Rock formations create narrow routes and frequent cover."],
-    central: ["Central Zone", "Heavy pressure", "The middle has no terrain penalty, but more enemies deploy faster. Keep moving."]
+    vault: ["Ironspine", "Dense obstacles", "Rock formations create narrow routes and frequent cover."],
+    central: ["Ground Zero", "Heavy pressure", "The middle has no terrain penalty, but more enemies deploy faster. Keep moving."]
   };
 
   function setControlsOpen(open) {
