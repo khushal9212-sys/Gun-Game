@@ -2043,8 +2043,6 @@
 
     let activeIntroClose = null;
 
-    let introAudioAllowed = false;
-
     let cueTimer = null;
 
     const probes = new Map();
@@ -2117,19 +2115,11 @@
 
     }
 
-    function enableIntroAudio() {
-      introAudioAllowed = true;
-      const video = document.getElementById("intro-video");
-      if (!video) return;
-      video.muted = false;
-      // Retry playback synchronously from the user's click/key gesture. This
-      // is needed on browsers that started the intro muted by autoplay policy.
-      try { video.play()?.catch(() => {}); } catch (error) {}
-    }
-
-    async function playIntro() {
+    function playIntro(fromUserGesture = false) {
 
       if (introPlayed) return false;
+
+      if (!fromUserGesture) return false;
 
       introPlayed = true;
 
@@ -2143,9 +2133,9 @@
 
       if (!overlay || !video) return false;
 
-      const slot = await probe("intro");
+      const slot = slotById("intro") || { path: "assets/video/intro.mp4", maxDuration: 8 };
 
-      if (!slot || introDismissed) return false;
+      if (!httpProtocol() || introDismissed) return false;
 
       let closed = false;
 
@@ -2209,7 +2199,8 @@
 
       overlay.setAttribute("aria-hidden", "false");
 
-      video.muted = !introAudioAllowed;
+      video.muted = false;
+      video.volume = 1;
 
       video.playsInline = true;
 
@@ -2237,18 +2228,7 @@
 
           limit = window.setTimeout(close, maxMs);
 
-        }).catch(() => {
-          if (closed) return;
-          // Browsers reject audible autoplay until the player interacts. Start
-          // the picture immediately, then let that first tap enable its audio.
-          video.muted = true;
-          video.play().then(() => {
-            if (closed) return;
-            if (guard) window.clearTimeout(guard);
-            overlay.dataset.state = "playing";
-            limit = window.setTimeout(close, maxMs);
-          }).catch(close);
-        });
+        }).catch(close);
 
       } catch (error) { close(); }
 
@@ -2324,7 +2304,7 @@
 
     return {
 
-      loadManifest, probe, playIntro, dismissIntro, enableIntroAudio, regionCue, playCue,
+      loadManifest, probe, playIntro, dismissIntro, regionCue, playCue,
 
       state: () => ({ manifest: Boolean(manifest), introPlayed, introOpen: Boolean(activeIntroClose) }),
 
@@ -5699,32 +5679,24 @@
     elite: ["Elite", "Veteran unit", "#dc9aff", "A powerful late-round bot that speeds up when its health falls low."]
   };
 
-  let bootTimer = null;
   function dismissBootScreen() {
     const screen = document.getElementById("boot-screen");
-    const wasHidden = screen ? screen.hidden : true;
     if (screen) screen.hidden = true;
-    if (bootTimer !== null) window.clearTimeout(bootTimer);
-    bootTimer = null;
-    if (!wasHidden) Media.playIntro();
   }
 
   function bindBootScreen() {
     const screen = document.getElementById("boot-screen");
     if (!screen) return;
     Media.loadManifest();
-    Media.playIntro();
-    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 650 : 1800;
-    bootTimer = window.setTimeout(dismissBootScreen, duration);
-    screen.addEventListener("click", () => { Media.enableIntroAudio(); dismissBootScreen(); });
+    screen.addEventListener("click", () => { Media.playIntro(true); dismissBootScreen(); });
     window.addEventListener("keydown", event => {
       if (!screen.hidden) {
         if (["Enter", "Space", "Escape"].includes(event.code)) { event.preventDefault(); event.stopImmediatePropagation(); }
-        Media.enableIntroAudio();
+        Media.playIntro(true);
         dismissBootScreen();
       }
     }, true);
-    document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", () => { Media.enableIntroAudio(); dismissBootScreen(); }));
+    document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", () => { Media.playIntro(true); dismissBootScreen(); }));
   }
 
   function volumeControlPairs() {
