@@ -2120,7 +2120,11 @@
     function enableIntroAudio() {
       introAudioAllowed = true;
       const video = document.getElementById("intro-video");
-      if (video) video.muted = false;
+      if (!video) return;
+      video.muted = false;
+      // Retry playback synchronously from the user's click/key gesture. This
+      // is needed on browsers that started the intro muted by autoplay policy.
+      try { video.play()?.catch(() => {}); } catch (error) {}
     }
 
     async function playIntro() {
