@@ -1,8 +1,9 @@
 import {spawn} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
-import {join} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {join,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
-const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-first-run','--remote-debugging-port=9347','--user-data-dir='+join(tmpdir(),'iv-sandbox-'+Date.now()),pathToFileURL(join(process.cwd(),'index.html')).href+'?debug=1'],{stdio:'ignore'});
+const root=dirname(dirname(fileURLToPath(import.meta.url)));
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-first-run','--remote-debugging-port=9347','--user-data-dir='+join(tmpdir(),'iv-sandbox-'+Date.now()),pathToFileURL(join(root,'index.html')).href+'?debug=1'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
 try {

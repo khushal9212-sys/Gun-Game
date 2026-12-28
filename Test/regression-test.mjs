@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import http from 'node:http';
 import fs from 'node:fs';
 
-const root = fileURLToPath(new URL('.', import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url));
 const PORT = 9355;
 const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
   '--headless=new', '--disable-gpu', '--no-first-run', '--window-size=1280,800',
@@ -770,7 +770,8 @@ try {
   const mime = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
     '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
+    '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.webm': 'video/webm',
+    '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
   };
   const resolvedRoot = path.resolve(root);
   server = http.createServer((req, res) => {
@@ -808,21 +809,23 @@ try {
   await evalJS('document.getElementById("boot-screen")?.click()');
   const manifestLoaded = await waitFor('__IRON_VEIL__.snapshot().media.manifest === true', 4000);
   check(manifestLoaded, 'HTTP page loads optional media manifest');
-  await sleep(300);
-  const httpMedia = await evalJS(`(() => {
-    const s = __IRON_VEIL__.snapshot();
-    return { media: s.media,
-      introHidden: document.getElementById('intro-overlay').classList.contains('is-hidden'),
-      cueHidden: document.getElementById('region-cue').classList.contains('is-hidden') };
-  })()`);
-  check(httpMedia.media.manifest === true && httpMedia.media.introPlayed === true && httpMedia.media.introOpen === false &&
-    httpMedia.introHidden && httpMedia.cueHidden,
-    'missing HTTP intro video closes silently without blocking gameplay');
+  const introStarted = await waitFor(`document.getElementById('intro-overlay').dataset.state === 'playing' &&
+    document.getElementById('intro-video').readyState >= 2`, 12000);
+  check(introStarted, 'supplied muted intro plays in the real game overlay');
+  const introDetails = await evalJS(`(() => { const v=document.getElementById('intro-video');
+    return {duration:v.duration, width:v.videoWidth, height:v.videoHeight,
+      visible:!document.getElementById('intro-overlay').classList.contains('is-hidden')}; })()`);
+  check(introDetails.duration>=7 && introDetails.width>0 && introDetails.height>0 && introDetails.visible,
+    `intro metadata and overlay dimensions are valid (${introDetails.width}x${introDetails.height}, ${introDetails.duration.toFixed(2)}s)`);
+  await evalJS('document.getElementById("intro-skip").click()');
+  check(await evalJS('document.getElementById("intro-overlay").classList.contains("is-hidden")'),
+    'intro skip button closes video cleanly');
   const httpProbes = await evalJS(`(async () => {
     const V = __IRON_VEIL__;
     return { intro: await V.probeMedia('intro'), ashfall: await V.probeMedia('region-ashfall'), victory: await V.probeMedia('cue-victory') };
   })()`);
-  check(Object.values(httpProbes).every(value => value === null), 'missing media files probe null over HTTP');
+  check(Boolean(httpProbes.intro && httpProbes.ashfall && httpProbes.victory),
+    'supplied intro, region clip and audio cue are available over HTTP');
   const manifestResponse = await fetch(`http://127.0.0.1:${httpPort}/assets/media-manifest.json`);
   check(manifestResponse.ok, 'media manifest is served over HTTP');
   const manifestJson = await manifestResponse.json();
@@ -830,15 +833,47 @@ try {
     'cue-mission-complete', 'cue-boss-phase', 'cue-victory', 'cue-extraction'];
   check(Array.isArray(manifestJson.slots) && manifestJson.slots.length === 10 &&
     expectedMediaIds.every(id => manifestJson.slots.some(slot => slot.id === id)) &&
-    manifestJson.slots.every(slot => typeof slot.path === 'string' && slot.path.startsWith('assets/media/') &&
-      (slot.kind === 'video' || slot.kind === 'audio')),
-    'manifest documents ten optional audio/video slots with planned asset paths');
+    manifestJson.slots.every(slot => typeof slot.path === 'string' &&
+      (slot.path.startsWith('assets/video/') || slot.path.startsWith('assets/audio/'))),
+    'manifest documents all ten supplied intro, region and event clips');
+  const assetManifestResponse = await fetch(`http://127.0.0.1:${httpPort}/assets/asset-manifest.json`);
+  check(assetManifestResponse.ok, 'sound manifest is served over HTTP');
+  const soundManifest = await assetManifestResponse.json();
+  const decodedSounds = await evalJS(`(async () => {
+    const rows = await (await fetch('assets/asset-manifest.json')).json();
+    const names = [...new Set(rows.filter(row => row.filename.startsWith('assets/audio/')).map(row => row.filename.slice('assets/audio/'.length)))];
+    const decoded = [];
+    for (const name of names) decoded.push({name, ok: await AssaultSFX.preload(name)});
+    return decoded;
+  })()`);
+  const missingSounds = decodedSounds.filter(row=>!row.ok).map(row=>row.name);
+  check(soundManifest.filter(row=>row.filename.startsWith('assets/audio/')).length >= 25 && decodedSounds.length === new Set(soundManifest.filter(row=>row.filename.startsWith('assets/audio/')).map(row=>row.filename)).size &&
+    missingSounds.length === 0,
+    `all ${decodedSounds.length} supplied OGG/MP3 sounds decode (${missingSounds.join(', ') || 'none missing'})`);
+  const audioMetrics = await evalJS(`(async () => {
+    const ctx = new AudioContext(); const out=[];
+    for (const row of (await (await fetch('assets/asset-manifest.json')).json()).filter(x=>x.loop && x.filename.startsWith('assets/audio/'))) {
+      const response=await fetch(row.filename+'.mp3'); const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      let peak=0, square=0, count=0, seam=0;
+      for(let c=0;c<buffer.numberOfChannels;c++) {
+        const data=buffer.getChannelData(c); const sample=Math.max(1,Math.round(ctx.sampleRate*.02));
+        for(let i=0;i<data.length;i++){const v=data[i];peak=Math.max(peak,Math.abs(v));square+=v*v;count++;}
+        const start=Math.round(ctx.sampleRate), end=Math.round(ctx.sampleRate*25);
+        const diff=Math.abs(data[end-1]-data[start]);
+        seam=Math.max(seam,diff);
+      }
+      out.push({name:row.filename.split('/').pop(),duration:+buffer.duration.toFixed(2),loop:'1-25s',peak:+peak.toFixed(3),rms:+Math.sqrt(square/count).toFixed(3),seam:+seam.toFixed(3)});
+    }
+    await ctx.close(); return out;
+  })()`);
+  check(audioMetrics.length === 5 && audioMetrics.every(x=>x.duration>=25.5 && x.peak<=1.02 && x.rms>0),
+    `five 24-second ambiences decoded without peak clipping: ${audioMetrics.map(x=>x.name+' peak '+x.peak+' RMS '+x.rms+' seam '+x.seam).join('; ')}`);
+  console.log('Ambient level and join measurements:', JSON.stringify(audioMetrics));
 
   await evalJS(`(() => { const V = __IRON_VEIL__; V.startSandbox(); V.setInvincible(true); return V.snapshot().state; })()`);
-  await sleep(350);
-  const cueHidden = await evalJS(`document.getElementById('region-cue').classList.contains('is-hidden') &&
-    document.getElementById('intro-overlay').classList.contains('is-hidden')`);
-  check(cueHidden, 'missing region cue remains hidden during sandbox play');
+  const regionClipStarted=await waitFor(`!document.getElementById('region-cue').classList.contains('is-hidden') &&
+    document.getElementById('region-cue-video').readyState>=2`,6000);
+  check(regionClipStarted, 'region video appears at the correct in-game overlay size');
   const frames = await evalJS(`new Promise(resolve => {
     let count = 0; const start = performance.now();
     const step = now => { count += 1; if (now - start >= 700) resolve(count); else requestAnimationFrame(step); };

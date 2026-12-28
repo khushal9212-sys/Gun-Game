@@ -1,21 +1,54 @@
 {
-  "version": 1,
-  "description": "Optional original audio/video slots for Assault Protocol. Every slot is optional: the game checks for the file at runtime (HTTP/HTTPS only) and silently skips missing media, so all modes remain fully playable without any files from this manifest. Paths are relative to index.html.",
-  "integration": {
-    "video": "Muted, inline, skippable overlays. Intro playback closes on click, key press, Skip, ended, error or maxDuration. Region cues are small non-blocking corner clips. Overlays use pointer-events: none.",
-    "audio": "Short one-shot cues layered on top of the built-in procedural synth. Respect the in-game mute toggle and volume sliders; a missing file is ignored.",
-    "addingAssets": "Deliver files to the exact paths below. No code or manifest edit is needed; the runtime probe picks them up automatically. Keep clips short (<= maxDuration seconds for video)."
-  },
   "slots": [
-    { "id": "intro", "kind": "video", "path": "assets/media/intro.webm", "maxDuration": 6, "caption": "Assault Protocol" },
-    { "id": "region-ashfall", "kind": "video", "path": "assets/media/region-ashfall.webm", "maxDuration": 3.2, "caption": "Ashfall" },
-    { "id": "region-frostgrave", "kind": "video", "path": "assets/media/region-frostgrave.webm", "maxDuration": 3.2, "caption": "Frostgrave" },
-    { "id": "region-dune", "kind": "video", "path": "assets/media/region-dune.webm", "maxDuration": 3.2, "caption": "Dune" },
-    { "id": "region-ironspine", "kind": "video", "path": "assets/media/region-ironspine.webm", "maxDuration": 3.2, "caption": "Ironspine" },
-    { "id": "region-ground-zero", "kind": "video", "path": "assets/media/region-ground-zero.webm", "maxDuration": 3.2, "caption": "Ground Zero" },
-    { "id": "cue-mission-complete", "kind": "audio", "path": "assets/media/cue-mission-complete.ogg", "volume": 0.6 },
-    { "id": "cue-boss-phase", "kind": "audio", "path": "assets/media/cue-boss-phase.ogg", "volume": 0.7 },
-    { "id": "cue-victory", "kind": "audio", "path": "assets/media/cue-victory.ogg", "volume": 0.7 },
-    { "id": "cue-extraction", "kind": "audio", "path": "assets/media/cue-extraction.ogg", "volume": 0.65 }
+    {
+      "id": "intro",
+      "path": "assets/video/intro.mp4",
+      "maxDuration": 8
+    },
+    {
+      "id": "region-ashfall",
+      "path": "assets/video/region-ashfall.mp4",
+      "maxDuration": 3
+    },
+    {
+      "id": "region-frostgrave",
+      "path": "assets/video/region-frostgrave.mp4",
+      "maxDuration": 3
+    },
+    {
+      "id": "region-dune",
+      "path": "assets/video/region-dune.mp4",
+      "maxDuration": 3
+    },
+    {
+      "id": "region-ironspine",
+      "path": "assets/video/region-ironspine.mp4",
+      "maxDuration": 3
+    },
+    {
+      "id": "region-ground-zero",
+      "path": "assets/video/region-ground-zero.mp4",
+      "maxDuration": 3
+    },
+    {
+      "id": "cue-mission-complete",
+      "path": "assets/audio/mission-complete.mp3",
+      "volume": 0.4
+    },
+    {
+      "id": "cue-boss-phase",
+      "path": "assets/audio/boss-phase.mp3",
+      "volume": 0.4
+    },
+    {
+      "id": "cue-extraction",
+      "path": "assets/audio/extraction-complete.mp3",
+      "volume": 0.4
+    },
+    {
+      "id": "cue-victory",
+      "path": "assets/audio/victory.mp3",
+      "volume": 0.4
+    }
   ]
 }

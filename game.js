@@ -556,6 +556,7 @@
     if(m.phase==="towers"){
       if(!towers.some(t=>t.alive)){
         m.phase="extract";m.progress=0;
+        playAssetSound("extraction-available");
         announce("TOWERS OFFLINE","REACH THE EXTRACTION BEACON","teal");
       }
       return;
@@ -697,7 +698,7 @@
     const mx = tower.x + Math.cos(tower.lockAngle) * (tower.radius + 24);
     const my = tower.y + Math.sin(tower.lockAngle) * (tower.radius + 24);
     addMuzzleFlash(mx, my, tower.lockAngle, { color: def.color, key: "tower", pellets: 1 });
-    if (distance(tower.x, tower.y, player.x, player.y) < 1200) Sound.towerShot();
+    if (distance(tower.x, tower.y, player.x, player.y) < 1200) playAssetSound("tower-attack",()=>Sound.towerShot());
   }
   function updateCampaignTowers(dt) {
     const difficulty={easy:.8,normal:1,hard:1.2}[campaignDifficulty]||1;
@@ -725,7 +726,8 @@
             let charge=attack==="air"?1.55:attack==="fire"?1.3:attack==="field"?1.45:(def.charge||1.1);
             charge=Math.max(attack==="air"?1.0:0.85,charge*tempo);
             t.chargeMax=charge;t.phaseTimer=charge;
-            if(d<900) Sound.towerWarning(t.variant==="boss"?"boss":attack==="air"?"air":"fire");
+            if(d<900) playAssetSound("tower-charge",()=>Sound.towerWarning(t.variant==="boss"?"boss":attack==="air"?"air":"fire"),
+              {rate:1.2/Math.max(.5,t.chargeMax)});
           }
         }
       } else if(t.phase==="charge"){
@@ -1354,8 +1356,7 @@
       if (phase === 2) announce("CITADEL PHASE II", "OVERLORD SYSTEMS ACCELERATED", "danger");
       else announce("CITADEL PHASE III", "OVERLORD ENRAGED // ATTACKS ACCELERATED", "danger");
       addRing(tower.x, tower.y, 30, 160, "rgba(255,64,88,0.85)", 0.6);
-      Sound.towerWarning("boss");
-      Media.playCue("cue-boss-phase");
+      playAssetSound("boss-phase",()=>Sound.towerWarning("boss"));
     }
   }
 
@@ -1622,11 +1623,10 @@
     const MASTER_BASE = 0.3;
 
     function applyVolume() {
-
-      if (!master) return;
-
-      try { master.gain.value = MASTER_BASE * volume; } catch (error) {}
-
+      if (master) {
+        try { master.gain.value = MASTER_BASE * volume; } catch (error) {}
+      }
+      syncAssetAudio(volume,muted);
     }
 
 
@@ -1799,6 +1799,8 @@
 
 
 
+    syncAssetAudio(volume,muted);
+
     return {
 
       init,
@@ -1828,6 +1830,7 @@
         muted = !muted;
 
         safeStorageSet(MUTE_KEY, muted ? "1" : "0");
+        syncAssetAudio(volume,muted);
 
         if (!muted) init();
 
@@ -2002,6 +2005,30 @@
 
   // =========================================================================
 
+  function playAssetSound(name, fallback=null, options={}) {
+    const sfx=window.AssaultSFX;
+    if(!sfx || typeof sfx.play!=="function"){
+      if(typeof fallback==="function") fallback();
+      return Promise.resolve(false);
+    }
+    try {
+      return Promise.resolve(sfx.play(name,options)).then(played=>{
+        if(!played && typeof fallback==="function") fallback();
+        return Boolean(played);
+      }).catch(()=>{
+        if(typeof fallback==="function") fallback();
+        return false;
+      });
+    } catch(error) {
+      if(typeof fallback==="function") fallback();
+      return Promise.resolve(false);
+    }
+  }
+
+  function syncAssetAudio(volume=Sound.getVolume(),muted=Sound.isMuted()) {
+    window.AssaultSFX?.setLevel(volume,muted);
+  }
+
   const MEDIA_MANIFEST_URL = "assets/media-manifest.json";
 
   const Media = (() => {
@@ -2168,7 +2195,7 @@
 
       video.preload = "auto";
 
-      const maxMs = clamp(Number(slot.maxDuration) || 6, 1, 8) * 1000;
+      const maxMs = clamp(Number(slot.maxDuration) || 6, 1, 12) * 1000;
 
       guard = window.setTimeout(close, 2500);
 
@@ -4251,6 +4278,7 @@
     if (m.done) return;
 
     m.done = true;
+    playAssetSound("mission-complete");
 
     sandboxRun.relayDone = true;
 
@@ -4342,7 +4370,7 @@
 
     addMuzzleFlash(x, y, a, { color: TOWER_VARIANTS[tower.variant].color, key: "tower", pellets: 1 });
 
-    if (distance(tower.x, tower.y, player.x, player.y) < 1100) Sound.towerShot();
+    if (distance(tower.x, tower.y, player.x, player.y) < 1100) playAssetSound("tower-attack",()=>Sound.towerShot());
 
   }
 
@@ -4379,11 +4407,10 @@
           if (tower.phaseTimer <= 0) {
 
             tower.phase = "charge";
-            if(distance(tower.x,tower.y,player.x,player.y)<900) Sound.towerWarning(tower.variant);
-
             tower.phaseTimer = Math.max(0.85, def.charge * tempo * Math.max(0.7, profile.towerRate) * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.8 : 1));
-
             tower.chargeMax = tower.phaseTimer;
+            if(distance(tower.x,tower.y,player.x,player.y)<900) playAssetSound("tower-charge",()=>Sound.towerWarning(tower.variant),
+              {rate:1.2/Math.max(.5,tower.chargeMax)});
 
             tower.lockX = player.x;
 
@@ -4721,7 +4748,10 @@
 
       sandboxRun.kills = 0;
 
-      if (sandboxRun.round === 4) { sandboxRun.extraction = findRunSpot(350, 600); sandboxRun.trackExtraction = true; }
+      if (sandboxRun.round === 4) {
+        sandboxRun.extraction = findRunSpot(350, 600); sandboxRun.trackExtraction = true;
+        playAssetSound("extraction-available");
+      }
 
       beginMission();
 
@@ -4751,6 +4781,7 @@
       {title:"Open reward crate",text:"Claim a supply bonus for your next Sandbox run",run:()=>{
         if(sandboxRun.crateOpened) return;
         sandboxRun.crateOpened=true;
+        playAssetSound("crate-open");
         const rewards=["shield","rapid","ammo"];
         career.supply=rewards[randInt(0,2)]; career.crates++; saveCareer();
         showRunPanel("CRATE OPENED", "Reward unlocked // "+career.supply.toUpperCase()+" for your next run.", [
@@ -5017,6 +5048,8 @@
 
 
   function activateSandboxSpecial(type, scale = 1) {
+    const cue={shield:"shield-activate",support:"drone-arrive",laser:"laser-activate",burst:"bomb-warning"}[type];
+    if(cue) playAssetSound(cue);
     if (type === "shield") {
       sandboxBuffs.shield = Math.max(sandboxBuffs.shield, 14 * scale);
       shieldPoints = Math.min(140, shieldPoints + 80 * scale);
@@ -5053,7 +5086,9 @@
   }
 
   function updateSandboxPowers(dt) {
-    if (sandboxBuffs.shield <= 0) shieldPoints = 0;
+    if (sandboxBuffs.shield <= 0 && shieldPoints > 0) {
+      shieldPoints=0;playAssetSound("shield-deplete");
+    }
     if (sandboxBuffs.support <= 0) supportDrones = [];
     for (const drone of supportDrones) {
       const targetX = player.x + Math.cos(G.time * 1.8) * 10 + drone.side * 34;
@@ -5076,6 +5111,7 @@
       if (effect.kind === "beam") { effect.life -= dt; continue; }
       effect.delay -= dt;
       if (effect.delay > 0) continue;
+      playAssetSound("bomb-impact");
       addExplosion(effect.x, effect.y, 1.4);
       addRing(effect.x, effect.y, 15, effect.radius, "rgba(255,148,100,0.85)", 0.5);
       for (const enemy of enemies) {
@@ -5474,9 +5510,7 @@
 
       addShake(11);
 
-      Sound.victory();
-
-      Media.playCue("cue-victory");
+      playAssetSound("victory",()=>Sound.victory());
 
     } else {
 
@@ -5494,7 +5528,7 @@
 
       announce("SIGNAL LOST", "OPERATOR DOWN", "danger");
 
-      Sound.defeat();
+      playAssetSound("defeat",()=>Sound.defeat());
 
     }
 
@@ -5707,7 +5741,7 @@
     }
     botOptions.forEach(option => {
       option.style.setProperty("--bot-color", BOT_GUIDE[option.dataset.bot][2]);
-      option.addEventListener("click", () => selectBot(option.dataset.bot));
+      option.addEventListener("click", () => { playAssetSound("menu-select",()=>Sound.click()); selectBot(option.dataset.bot); });
     });
     selectBot("grunt");
     const options = Array.from(document.querySelectorAll(".region-options button"));
@@ -5721,7 +5755,7 @@
       document.getElementById("region-description").textContent = detail[2];
       window.AssaultTerrain?.drawAtlas(["foundry","coast","greenworks","vault","central"].indexOf(id));
     }
-    options.forEach(option => option.addEventListener("click", () => selectRegion(option.dataset.region)));
+    options.forEach(option => option.addEventListener("click", () => { playAssetSound("menu-select",()=>Sound.click()); selectRegion(option.dataset.region); }));
     selectRegion("foundry");
     const controls = document.getElementById("controls-toggle");
     controls.addEventListener("click", () => setControlsOpen(controls.getAttribute("aria-expanded") !== "true"));
@@ -5995,7 +6029,7 @@
 
       Sound.init();
 
-      Sound.click();
+      playAssetSound("menu-confirm",()=>Sound.click());
 
       startGame();
 
@@ -6063,7 +6097,7 @@
 
       Sound.init();
 
-      Sound.click();
+      playAssetSound("menu-confirm",()=>Sound.click());
 
       startSandbox();
 
@@ -6073,7 +6107,7 @@
 
       Sound.init();
 
-      Sound.click();
+      playAssetSound("menu-confirm",()=>Sound.click());
 
       startArena();
 
@@ -6239,7 +6273,7 @@
 
     player.recoilVisual = 1;
 
-    Sound.click();
+    playAssetSound("weapon-switch",()=>Sound.click());
 
     updateHud(true);
 
@@ -6265,7 +6299,7 @@
 
     player.reloadTotal = reload;
 
-    Sound.reload();
+    playAssetSound("reload-start",()=>Sound.reload());
 
     updateHud(true);
 
@@ -6309,7 +6343,7 @@
 
     player.reloadTotal = 0;
 
-    Sound.reloadDone();
+    playAssetSound("reload-finish",()=>Sound.reloadDone());
 
     updateHud(true);
 
@@ -6335,7 +6369,7 @@
     }
     if(regionJammed){
       if(state.reserve===Infinity || state.reserve>0) startReload();
-      else if(player.emptyTimer<=0){player.emptyTimer=.35;Sound.empty();}
+      else if(player.emptyTimer<=0){player.emptyTimer=.35;playAssetSound("empty-magazine",()=>Sound.empty());}
       return;
     }
     if(state.reserve===Infinity || state.reserve>0){
@@ -6353,7 +6387,7 @@
       selectWeapon(next);
       if(player.weapon===next && getWeaponState().mag===0) startReload();
     } else if(player.emptyTimer<=0){
-      player.emptyTimer=.35;Sound.empty();
+      player.emptyTimer=.35;playAssetSound("empty-magazine",()=>Sound.empty());
     }
   }
 
@@ -7060,6 +7094,7 @@
       const absorbed = Math.min(shieldPoints, amount * 0.75);
       shieldPoints -= absorbed;
       amount -= absorbed;
+      if(shieldPoints<=0) playAssetSound("shield-deplete");
       addRing(player.x, player.y, 18, 34, "rgba(168,156,255,0.7)", 0.25);
     }
     player.hp -= amount;
@@ -7350,7 +7385,10 @@
         const before=currentRank().level;
         career.kills++; saveCareer(); refreshCareer();
         const rank=currentRank();
-        if(rank.level>before) announce("RANK UP // "+rank.name.toUpperCase(), "Damn. You earned that one.", "amber");
+        if(rank.level>before) {
+          announce("RANK UP // "+rank.name.toUpperCase(), "Damn. You earned that one.", "amber");
+          playAssetSound("rank-promotion");
+        }
         else if(career.kills%10===0) announce(career.kills+" LIFETIME KILLS", "Keep moving, punk.", "amber");
       }
 
@@ -10031,7 +10069,7 @@
 
     addShake(12);
 
-    Sound.victory();
+    playAssetSound("victory",()=>Sound.victory());
 
   }
 
@@ -10363,7 +10401,7 @@
 
     if (distance(tower.x, tower.y, player.x, player.y) < 1200) {
 
-      Sound.towerShot();
+      playAssetSound("tower-attack",()=>Sound.towerShot());
 
     }
 
@@ -10441,7 +10479,8 @@
 
     pickup.collected = true;
 
-    Sound.pickup();
+    if(pickup.type==="ammo") playAssetSound("ammo-pickup",()=>Sound.pickup());
+    else Sound.pickup();
 
     addRing(pickup.x, pickup.y, 10, 42, "rgba(255, 216, 130, 0.65)", 0.35);
 
@@ -15976,8 +16015,8 @@
     lastFrame = now;
 
     G.clock += dt;
-
-
+    const ambientRegion=G.state==="playing" && G.mode!=="arena" && player ? currentTerrain()?.name : null;
+    window.AssaultSFX?.ambient(ambientRegion);
 
     if (G.state === "playing") {
 

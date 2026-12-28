@@ -85,42 +85,28 @@ Towers include burst, field, pulse, sentinel, cinder, skyfall and hive variants.
 
 A local two-player duel on a shared keyboard or touch screen. Player 1 moves and aims with WASD and fires with Space or F. Player 2 uses the arrow keys and fires with Enter, slash or Numpad 0. Movement sets the turret direction. Concrete blocks provide cover, power crates change abilities, and eliminated players respawn after a short delay. First to five eliminations wins.
 
-## Optional media
+## Audio and video assets
 
-The slot definitions are in [assets/media-manifest.json](assets/media-manifest.json). The repository currently provides the manifest and SVG marks, with no audio or video clips required.
+The assets supplied with the project are installed in `assets/audio/` and `assets/video/`. The intro uses the separately supplied `intro.mp4`. The manifest at [assets/media-manifest.json](assets/media-manifest.json) connects the intro, five region clips and four one-shot cues. [assets/asset-manifest.json](assets/asset-manifest.json) lists all generated sounds, both audio formats and their intended game events.
 
-| Slots | Expected files under `assets/media/` |
-| --- | --- |
-| Intro | `intro.webm` |
-| Region clips | `region-ashfall.webm`, `region-frostgrave.webm`, `region-dune.webm`, `region-ironspine.webm`, `region-ground-zero.webm` |
-| Audio cues | `cue-mission-complete.ogg`, `cue-boss-phase.ogg`, `cue-victory.ogg`, `cue-extraction.ogg` |
+The muted intro is skippable and can play for up to eight seconds. Region clips appear as short, non-blocking cues when entering a region. The game checks for reduced motion before starting the intro. Sound effects include menu selection and confirmation, weapon switching, reloads, empty magazines, ammo, shield, support drones, laser, bomb warning and impact, tower charge and attack, rank promotion, crate opening and defeat. Procedural game sounds remain as fallbacks. The victory and boss phase use the supplied sound with the synth as a fallback, avoiding doubled audio. Five ambient files loop during play and fade when pausing, returning to the menu or changing regions. Volume and mute settings apply to the supplied sounds.
 
-Place optional original media at those paths and serve over HTTP or HTTPS. The game probes for files and skips missing ones. Intro video is muted and skippable. Region clips appear as short, non-blocking cues. Reduced-motion preferences skip the intro. Audio cues respect mute and volume settings, and the built-in synthesized sounds remain available.
+The media loader uses HTTP or HTTPS. When opening the game directly from `file://`, external clips and sounds are skipped while the built-in game audio remains available. Run a local server to try the supplied media.
 
 ## Verification
 
-The test scripts use Node.js and headless Chrome via the DevTools protocol. They expect Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe` on Windows. Update the executable path in the scripts if your installation differs.
+The Node.js tests use headless Chrome through the DevTools protocol. They expect Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe` on Windows.
 
-Run the suite sequentially from the repository root:
+Run the tests sequentially from the repository root.
 
 ```sh
-node smoke-test.mjs
-node test-game.mjs
-node campaign-test.mjs
-node sandbox-test.mjs
-node powers-test.mjs
-node mobile-test.mjs
-node regression-test.mjs
+node Test/smoke-test.mjs
+node Test/test-game.mjs
+node Test/campaign-test.mjs
+node Test/sandbox-test.mjs
+node Test/powers-test.mjs
+node Test/mobile-test.mjs
+node Test/regression-test.mjs
 ```
 
-The checks cover menu and gameplay rendering, campaign progression, Sandbox missions and regions, weapon behavior, power-ups, touch input, media fallbacks and JavaScript exceptions. The regression suite also serves a local HTTP page to check manifest loading.
-
-`smoke-test.mjs` and `test-game.mjs` write screenshots. Set `IV_OUT` to an existing directory to redirect their output. `mobile-test.mjs` writes a portrait screenshot when `IV_OUT` is set.
-
-## Project layout
-
-- `index.html` contains the console, HUD and touch controls.
-- `styles.css` contains responsive UI and HUD styling.
-- `game.js` contains game simulation, rendering, input and audio integration.
-- `terrain.js` renders the procedural atlas and defines shield geometry.
-- `assets/` contains SVG marks and the optional media manifest.
+The suite covers menu and gameplay screenshots, all campaign missions, Sandbox missions and regions, weapon and power-up behavior, touch controls, loaded video overlays, audio decoding and JavaScript errors. It measures all five 26-second ambient files at their 1–25 second loop points. Smoke and gameplay screenshots are saved in the folder selected by `IV_OUT`.
