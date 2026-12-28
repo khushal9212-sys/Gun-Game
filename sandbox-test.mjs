@@ -131,9 +131,12 @@ try {
 
    if(name==='Ironspine' && region.rocks<10)throw Error('Mountain obstacles missing');
  }
- await evalJS('__IRON_VEIL__.setMagazine(1); __IRON_VEIL__.fire()');
+ await evalJS('__IRON_VEIL__.setAmmo(1,5); __IRON_VEIL__.fire()');
+ const reloading=await evalJS('__IRON_VEIL__.snapshot()');
+ if(reloading.player.weapon!=='shotgun')throw Error('Empty magazine with reserve switched guns');
+ await evalJS('__IRON_VEIL__.setAmmo(1,0); __IRON_VEIL__.fire()');
  const empty=await evalJS('__IRON_VEIL__.snapshot()');
- if(empty.player.weapon!=='pistol')throw Error('Empty magazine did not switch to first weapon');
+ if(empty.player.weapon!=='pistol')throw Error('Depleted weapon did not switch to first available weapon');
  await evalJS("(()=>{const s=document.querySelectorAll('#loadout-selectors select');s[1].value='echo';s[1].dispatchEvent(new Event('change'));s[2].value='comet';s[2].dispatchEvent(new Event('change'));})()");
  await evalJS('__IRON_VEIL__.startSandbox(); __IRON_VEIL__.setInvincible(true)');
  await key('Digit2','2');

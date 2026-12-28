@@ -102,11 +102,15 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  for (let attempt = 0; attempt < 40; attempt++) {
-    if (await evaluate('document.getElementById("boot-screen").hidden')) break;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (await evaluate('document.readyState === "complete" && Boolean(document.getElementById("boot-screen"))')) break;
     await sleep(200);
   }
-  if (!await evaluate('document.getElementById("boot-screen").hidden')) throw new Error("Opening screen did not close");
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (await evaluate('document.getElementById("boot-screen")?.hidden === true')) break;
+    await sleep(200);
+  }
+  if (!await evaluate('document.getElementById("boot-screen")?.hidden === true')) throw new Error("Opening screen did not close");
 
   const menuMetrics = await evaluate(`
     JSON.stringify((() => {

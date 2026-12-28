@@ -7,7 +7,7 @@
   <meta name="description" content="Assault Protocol is a top-down action game with campaign, survival and local duel modes.">
   <title>ASSAULT PROTOCOL - Operations Console</title>
   <link rel="icon" type="image/svg+xml" href="assets/assault-mark.svg">
-  <link rel="stylesheet" href="styles.css?v=three-slots-2">
+  <link rel="stylesheet" href="styles.css?v=badge-volume-media-3">
 </head>
 <body>
 <main id="app">
@@ -53,6 +53,7 @@
     <div class="hud-bottom">
       <section class="weapon-panel">
         <div class="panel-head"><span id="weapon-name">M9 SIDEARM</span><span id="weapon-tag">RAPID</span></div>
+        <div id="bonus-weapon" class="bonus-weapon is-hidden" aria-live="polite"></div>
         <div class="ammo-line"><b id="ammo-value">12</b><span class="ammo-sep">/</span><span id="ammo-reserve">∞</span></div>
         <div class="reload-bar"><i id="reload-fill"></i></div>
         <div class="weapon-slots" id="weapon-slots">
@@ -90,6 +91,8 @@
     <div class="arena-bottom"><span>Move to aim</span><span>Collect power crates</span><span><kbd>Esc</kbd> Pause</span></div>
   </div>
   <div id="announce" class="announce" role="status" aria-live="polite"><div class="announce-rule"></div><b id="announce-title"></b><span id="announce-sub"></span><div class="announce-rule"></div></div>
+  <div id="region-cue" class="region-cue is-hidden" aria-hidden="true"><video id="region-cue-video" muted playsinline preload="none"></video><span id="region-cue-label"></span></div>
+  <div id="intro-overlay" class="intro-overlay is-hidden" aria-hidden="true"><video id="intro-video" muted playsinline preload="none"></video><button id="intro-skip" type="button">Skip intro</button></div>
   <div id="damage-flash" aria-hidden="true"></div><div id="low-health" aria-hidden="true"></div>
     <section id="menu-screen" class="screen start-screen">
       <div class="console-shell">
@@ -141,6 +144,11 @@
                 <option value="hard">Hard</option><option value="extreme">Extreme</option>
               </select>
               <span id="difficulty-description" aria-live="polite">8 bots max · standard tower pressure</span>
+            </div>
+            <div class="difficulty-control audio-setting">
+              <label for="menu-volume">Audio volume</label>
+              <input id="menu-volume" type="range" min="0" max="100" step="5" value="70" aria-label="Audio volume">
+              <output id="menu-volume-value" for="menu-volume">70%</output>
             </div>
 </div>
           <aside class="atlas-card briefing" aria-label="Sandbox regional atlas">
@@ -211,6 +219,7 @@
     <div class="modal pause-modal"><div class="eyebrow"><span class="eyebrow-line"></span>Simulation halted</div><h2 id="pause-title">Paused</h2>
       <p class="modal-copy">Your operation is paused.</p>
       <div class="pause-readout"><div><span>Wave</span><b id="pause-wave">01</b></div><div><span>Score</span><b id="pause-score">000000</b></div><div><span>Towers</span><b id="pause-towers">3 / 3</b></div></div>
+      <label class="pause-volume" for="pause-volume"><span>Volume</span><input id="pause-volume" type="range" min="0" max="100" step="5" value="70"><output id="pause-volume-value" for="pause-volume">70%</output></label>
       <div class="modal-actions"><button id="resume-btn" class="button primary" type="button">Resume <kbd>Esc</kbd></button><button id="restart-btn" class="button ghost" type="button">Restart</button><button id="quit-btn" class="button text" type="button">Main menu</button></div>
     </div>
   </section>
@@ -255,7 +264,28 @@
   </div>
   <button id="sound-toggle" class="sound-toggle" type="button" aria-label="Toggle sound"><span class="sound-icon" aria-hidden="true"></span>Audio <b id="sound-state">ON</b></button>
 </main>
-<script src="terrain.js?v=three-slots-2"></script>
-<script src="game.js?v=heat-lock-1"></script>
+<script>
+  (function () {
+    var coarse = window.matchMedia("(pointer: coarse)");
+    var noHover = window.matchMedia("(hover: none)");
+    function syncTouch() {
+      if (coarse.matches || (navigator.maxTouchPoints > 0 && noHover.matches)) {
+        document.body.classList.add("touch-enabled");
+      }
+    }
+    function noteTouch(event) {
+      if (event.type === "touchstart" || event.pointerType === "touch" || event.pointerType === "pen") {
+        document.body.classList.add("touch-enabled");
+      }
+    }
+    syncTouch();
+    window.addEventListener("pointerdown", noteTouch, { capture: true, passive: true });
+    window.addEventListener("touchstart", noteTouch, { capture: true, passive: true });
+    if (coarse.addEventListener) coarse.addEventListener("change", syncTouch);
+    if (noHover.addEventListener) noHover.addEventListener("change", syncTouch);
+  })();
+</script>
+<script src="terrain.js?v=atlas-3"></script>
+<script src="game.js?v=protocol-3"></script>
 </body>
 </html>

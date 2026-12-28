@@ -120,8 +120,12 @@ try {
 
   await send("Runtime.enable");
   await send("Page.enable");
-  await sleep(1000);
-
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await evaluate('Boolean(window.__IRON_VEIL__)')) break;
+    await sleep(200);
+  }
+  await evaluate('document.getElementById("boot-skip")?.click(); true');
+  await sleep(300);
   console.log("READY:", await evaluate('window.__IRON_VEIL__ ? "yes" : "no"'));
   await screenshot("preview-menu.png");
 
@@ -210,10 +214,29 @@ try {
   await evaluate('window.dispatchEvent(new PointerEvent("pointerup", { button: 0, bubbles: true })); true');
   console.log("AFTER FIRE:", await evaluate("JSON.stringify(window.__IRON_VEIL__.snapshot())"));
 
-  // Trigger victory to validate the end flow.
-  await evaluate("window.__IRON_VEIL__.damageTower(0, 9999); window.__IRON_VEIL__.damageTower(1, 9999); window.__IRON_VEIL__.damageTower(2, 9999); true");
+  // Complete the campaign objectives before capturing the victory screen.
+  await evaluate(`(() => {
+    const V = window.__IRON_VEIL__;
+    for (let stage = 0; stage < 5; stage++) {
+      let state = V.campaign();
+      if (stage === 0) {
+        const p = state.mission.points[0];
+        V.setPlayer(p.x, p.y); V.tickCampaign(.1); V.tickCampaign(8.1);
+      }
+      for (let i = 0; i < 3; i++) V.damageTower(i, 100000);
+      V.tickCampaign(0);
+      state = V.campaign();
+      const count = [0, 1, 3].includes(stage) ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const p = state.mission.points[i];
+        V.setPlayer(p.x, p.y); V.tickCampaign(10);
+      }
+    }
+    return true;
+  })()`);
   await sleep(2300);
-  console.log("VICTORY:", await evaluate("JSON.stringify(window.__IRON_VEIL__.snapshot())"));
+  if (await evaluate('window.__IRON_VEIL__.snapshot().end?.type') !== "victory") throw new Error("Victory flow failed");
+  console.log("VICTORY:", await evaluate("JSON.stringify(window.__IRON_VEIL__.snapshot().end)"));
   await screenshot("preview-victory.png");
 
   // Redeploy, then trigger defeat.

@@ -94,14 +94,16 @@
       const basin=a*.22+fine*.05+Math.exp(-Math.pow((sd-.035)*24,2))*.07;
       heights[i]=(q[0]+q[1]+q[3])*mountain+q[2]*dunes+q[4]*basin;
     }
-    const palettes=[[93,57,46],[111,128,139],[128,100,66],[91,89,99],[76,79,85]];
+    // Charcoal satellite palette; each region keeps a faint tint.
+    const palettes=[[68,42,38],[72,80,88],[76,66,52],[60,59,66],[52,52,56]];
     for(let y=0;y<h;y++) for(let x=0;x<w;x++){
       const i=y*w+x,k=i*4,e=land[i],z=heights[i], zone=zones[i];
       let r,g,b;
       if(e<0) {
         const ripple=noise(x*.065,y*.12)*5;
-        r=15+ripple;g=25+ripple;b=32+ripple;
-        if(e>-.025){r+=17;g+=22;b+=23;}
+        r=8+ripple;g=10+ripple;b=13+ripple;
+        if(e>-.025){r+=16;g+=9;b+=10;}
+        if(e>-.006){r+=70;g+=8;b+=14;}
       } else {
         const left=heights[y*w+Math.max(0,x-1)], up=heights[Math.max(0,y-1)*w+x];
         const shade=Math.max(.38,Math.min(1.38,.82+(z-left)*12+(z-up)*16));
@@ -110,11 +112,25 @@
         r=grain+snow;g=grain+snow;b=grain+snow;
         for(let j=0;j<5;j++){r+=palettes[j][0]*q[j]*shade;g+=palettes[j][1]*q[j]*shade;b+=palettes[j][2]*q[j]*shade;}
         if(e<.025){r+=20;g+=20;b+=18;}
-        if(zone===0 && Math.abs(z-.615)<.006 && noise(x*.02,y*.02)>.54){r+=68;g+=15;}
+        if(zone===0 && Math.abs(z-.615)<.006 && noise(x*.02,y*.02)>.54){r+=120;g+=18;}
+        // Elevation contour lines.
+        if(Math.floor(z*16)!==Math.floor(left*16) || Math.floor(z*16)!==Math.floor(up*16)){r+=17;g+=17;b+=19;}
       }
       image.data[k]=r;image.data[k+1]=g;image.data[k+2]=b;image.data[k+3]=255;
     }
     ctx.putImageData(image,0,0);
+    // Roads from each region to the centre, then drifting fog.
+    ctx.lineCap='round';
+    [[.21,.22,.34,.42],[.78,.22,.66,.3],[.21,.78,.3,.6],[.78,.78,.72,.56]].forEach(([ax,ay,cx,cy])=>{
+      ctx.beginPath();ctx.moveTo(ax*w,ay*h);ctx.quadraticCurveTo(cx*w,cy*h,.5*w,.504*h);
+      ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=5;ctx.stroke();
+      ctx.strokeStyle='rgba(170,165,160,.45)';ctx.lineWidth=1.5;ctx.stroke();
+    });
+    [[.12,.55,150],[.62,.12,120],[.86,.6,130],[.42,.9,140]].forEach(([u,v,radius])=>{
+      const fog=ctx.createRadialGradient(u*w,v*h,0,u*w,v*h,radius);
+      fog.addColorStop(0,'rgba(170,175,185,.14)');fog.addColorStop(1,'rgba(170,175,185,0)');
+      ctx.fillStyle=fog;ctx.fillRect(0,0,w,h);
+    });
     cache=canvas;return cache;
   }
   function drawAtlas(selected = 0) {
@@ -127,8 +143,15 @@
     for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(points[i][0]*canvas.width,points[i][1]*canvas.height);ctx.lineTo(.5*canvas.width,.504*canvas.height);ctx.stroke();}
     ctx.setLineDash([]);
     points.forEach(([x,y],i)=>{
-      if(i===selected) {ctx.strokeStyle='#ff8790';ctx.lineWidth=2;ctx.strokeRect(x*canvas.width-25,y*canvas.height-25,50,50);}
-      drawSymbol(ctx,i,x*canvas.width,y*canvas.height,38);
+      const px=x*canvas.width, py=y*canvas.height;
+      if(i===selected){
+        const glow=ctx.createRadialGradient(px,py,8,px,py,34);
+        glow.addColorStop(0,'rgba(255,95,105,.34)');glow.addColorStop(1,'rgba(255,95,105,0)');
+        ctx.fillStyle=glow;ctx.beginPath();ctx.arc(px,py,34,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='rgba(255,135,144,.92)';ctx.lineWidth=2;ctx.setLineDash([3,4]);
+        ctx.beginPath();ctx.arc(px,py,25,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+      }
+      drawSymbol(ctx,i,px,py,38);
     });
   }
   window.AssaultTerrain={terrain,drawAtlas,shieldPath,shieldDistance,drawSymbol};

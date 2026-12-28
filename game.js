@@ -209,6 +209,7 @@
   }
 
   const MUTE_KEY = "iron-veil-muted-v1";
+  const VOLUME_KEY = "assault-protocol-volume-v1";
 
 
 
@@ -377,7 +378,21 @@
       reload: 2.0, shake: 3.5, bulletRadius: 3.5, color: "#ff9073", sound: "smg" }
   });
 
-  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "prism", "nova", "arc", "echo", "comet"];
+  // Guns with their own behaviour: blast, pierce and wall bounce.
+  Object.assign(WEAPONS, {
+    rocket: { key: "rocket", name: "HAVOC ROCKET", tag: "BLAST", magSize: 3, startMag: 3,
+      startReserve: 18, rpm: 55, damage: 30, spread: .015, pellets: 1, speed: 760,
+      reload: 2.4, shake: 8, bulletRadius: 6, color: "#ff5a3c", sound: "shotgun",
+      splashRadius: 130, splashDamage: 100 },
+    rail: { key: "rail", name: "LANCE RAIL", tag: "PIERCE", magSize: 4, startMag: 4,
+      startReserve: 24, rpm: 50, damage: 120, spread: .004, pellets: 1, speed: 3000,
+      reload: 2.2, shake: 6, bulletRadius: 3.2, color: "#7ff6ff", sound: "pistol", pierce: 4 },
+    ricochet: { key: "ricochet", name: "RICOCHET RIFLE", tag: "BOUNCE", magSize: 24, startMag: 24,
+      startReserve: 144, rpm: 360, damage: 16, spread: .03, pellets: 1, speed: 1400,
+      reload: 1.7, shake: 2, bulletRadius: 2.6, color: "#a6ff5c", sound: "smg", bounces: 3 }
+  });
+
+  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "prism", "nova", "arc", "echo", "comet", "rocket", "rail", "ricochet"];
 
 
 
@@ -405,7 +420,7 @@
   }
   function updateLoadoutUI() {
     const slots=Array.from(document.querySelectorAll(".weapon-slots .slot"));
-    const labels={pistol:"M9",smg:"VX-9",shotgun:"BR-12",prism:"PRISM",nova:"NOVA",arc:"ARC",echo:"ECHO",comet:"COMET"};
+    const labels={pistol:"M9",smg:"VX-9",shotgun:"BR-12",prism:"PRISM",nova:"NOVA",arc:"ARC",echo:"ECHO",comet:"COMET",rocket:"ROCKET",rail:"RAIL",ricochet:"RICO"};
     slots.forEach((el,index)=>{
       const key=loadout[index], def=WEAPONS[key];
       el.dataset.weapon=key;
@@ -451,13 +466,21 @@
   }
   function setupCampaignStage() {
     const stage=CAMPAIGN_STAGES[campaignStage];
-    campaignMission={progress:0,visits:0,ready:false,phase:"approach",elapsed:0,eventTriggered:false};
+    campaignMission={progress:0,visits:0,ready:false,phase:"approach",elapsed:0,eventTriggered:false,eventStep:0};
     regionHeat=0;regionJammed=false;
     const difficulty={easy:.8,normal:1,hard:1.25}[campaignDifficulty]||1;
-    for(const tower of towers) {
+    const variants=CAMPAIGN_TOWER_VARIANTS[campaignStage] || CAMPAIGN_TOWER_VARIANTS[0];
+    for(let i=0;i<towers.length;i++){
+      const tower=towers[i];
       if(campaignStage%2) tower.x=WORLD.w-tower.x;
       if(campaignStage>=2 && campaignStage%3===2) tower.y=WORLD.h-tower.y;
       tower.maxHp=tower.hp=Math.round(TOWER_MAX_HP*(1+campaignStage*.17)*difficulty);
+      tower.variant=variants[i%variants.length];
+      tower.phase="ready";
+      tower.phaseTimer=rand(1.4,2.4);
+      tower.attackCycle=0;tower.pendingAttack=null;tower.chargeMax=1;
+      tower.bossPhase=1;tower.enraged=false;tower.resetAt=Infinity;
+      tower.lockX=tower.x;tower.lockY=tower.y;tower.lockAngle=tower.angle;
     }
     if(campaignStage===CAMPAIGN_STAGES.length-1) {
       const boss=towers[2]; let point={x:1800,y:960};
@@ -465,7 +488,7 @@
         const a=n*2.399;point={x:1800+Math.cos(a)*(n+1)*9,y:960+Math.sin(a)*(n+1)*9};
       }
       boss.x=point.x;boss.y=point.y;boss.radius=82;boss.variant="boss";
-      boss.maxHp=boss.hp=Math.round(boss.maxHp*1.6);boss.cycle=0;
+      boss.maxHp=boss.hp=Math.round(boss.maxHp*1.6);boss.attackCycle=0;
     }
     if(campaignStage>0) {
       for(let i=0;i<28+campaignStage*8;i++){
@@ -479,8 +502,16 @@
     sandboxHazards=[];sandboxFireFields=[];
     campaignMission.points=[findFreeNear({x:2520,y:1250},0,160),findFreeNear({x:1100,y:780},0,160)];
     updateTowerPips();
+    const briefs=[
+      "REACH THE RELAY // HOLD 8s // EXTRACT",
+      "DISABLE WATCHTOWERS // ACTIVATE 2 RELAYS // RESIST THE AIRSTRIKE",
+      "DISABLE WATCHTOWERS // HOLD THE RELAY IN THE HEAT LOCK",
+      "BREAK THE SUMMIT GARRISON // ACTIVATE 2 RELAYS",
+      "BREACH THE CITADEL // DEFEAT THE OVERLORD"
+    ];
     announce("MISSION "+padNumber(campaignStage+1)+" // "+stage.name.toUpperCase(),
-      currentTerrain().name.toUpperCase()+(campaignStage===0?" // REACH THE RELAY":" // DISABLE THE TOWERS"), "amber");
+      currentTerrain().name.toUpperCase()+" // "+briefs[campaignStage], "amber");
+    Media.regionCue(currentTerrain().name);
   }
   function campaignPoint(index=0) {
     return campaignMission?.points?.[index];
@@ -534,22 +565,79 @@
       if(m.progress>=4) completeCampaignStage();
     }
   }
+  function spawnCampaignSquad(center, types) {
+    for (const type of types) spawnEnemy(type, findFreeNear(center, 15, 95));
+  }
   function updateCampaignMission(dt) {
     if(G.mode!=="campaign" || !campaignMission || G.end) return;
     if(campaignStage===0){updateRelayEncounter(dt);return;}
     const m=campaignMission, stage=CAMPAIGN_STAGES[campaignStage];
+    m.elapsed=(m.elapsed||0)+dt;
     const remaining=towers.filter(t=>t.alive).length;
-    if(remaining) return;
-    if(!m.ready){m.ready=true;announce("TOWERS OFFLINE","COMPLETE THE RELAY OBJECTIVE","amber");}
-    const point=campaignPoint(m.visits);
+    const relay=campaignPoint(0);
+    if(remaining) {
+      if(campaignStage===1 && !m.eventTriggered && m.elapsed>=6) {
+        m.eventTriggered=true;
+        sandboxHazards.push({x:player.x,y:player.y,radius:120,timer:1.8,max:1.8,damage:18,type:"air"});
+        if(relay) sandboxHazards.push({x:relay.x,y:relay.y,radius:105,timer:2,max:2,damage:16,type:"air"});
+        spawnCampaignSquad(relay||player,["scout","scout"]);
+        announce("SANDSTORM AIRSTRIKE","MARKED ZONES INBOUND // DUNE GARRISON LANDING","danger");
+      } else if(campaignStage===2 && !m.eventTriggered && remaining<=2) {
+        m.eventTriggered=true;
+        if(relay) {
+          sandboxHazards.push({x:relay.x,y:relay.y,radius:95,timer:1.8,max:1.8,damage:14,type:"fire"});
+          spawnCampaignSquad(relay,["defender","scout","support"]);
+        }
+        announce("EMBER GARRISON","RELAY GUARDS DEPLOYED // CINDER ZONE MARKED","danger");
+      } else if(campaignStage===4 && remaining===1 && !m.eventTriggered) {
+        m.eventTriggered=true;
+        spawnCampaignSquad({x:1800,y:960},["elite","brute"]);
+        announce("CITADEL LAST WALL","OVERLORD BODYGUARDS DEPLOYED","danger");
+      }
+      return;
+    }
+    if(!m.ready){
+      m.ready=true;
+      const titles=["","AIRSPACE CLEAR","TOWERS OFFLINE","TOWERS OFFLINE","OVERLORD DEFEATED"];
+      const subs=["","COMPLETE THE RELAY SEQUENCE","HOLD THE RELAY // HEAT LOCKS SWITCHING","COMPLETE THE RELAY SEQUENCE","HOLD THE CITADEL RELAY FOR 8 SECONDS"];
+      announce(titles[campaignStage]||"TOWERS OFFLINE",subs[campaignStage]||"COMPLETE THE RELAY OBJECTIVE","amber");
+    }
     if(stage.objective==="visit") {
+      const point=campaignPoint(m.visits);
       if(point && distance(player.x,player.y,point.x,point.y)<75){
-        m.visits++; if(m.visits>=2) completeCampaignStage();
-        else announce("RELAY ONLINE","REACH THE SECOND RELAY","teal");
+        m.visits++;
+        if(m.visits>=2){ completeCampaignStage(); return; }
+        if(campaignStage===3 && !m.eventStep) {
+          m.eventStep=1;
+          const next=campaignPoint(1);
+          if(next) {
+            sandboxHazards.push({x:next.x,y:next.y,radius:110,timer:2,max:2,damage:18,type:"air"});
+            spawnCampaignSquad(next,["defender","support","scout"]);
+          }
+          announce("SUMMIT ALARM","SECOND RELAY GUARDED // SKYFALL MARKED","danger");
+        } else {
+          announce("RELAY ONLINE",campaignStage===1?"REACH THE SECOND RELAY // SANDSTORM AHEAD":"REACH THE FINAL RELAY","teal");
+        }
       }
     } else {
-      m.progress=distance(player.x,player.y,point.x,point.y)<85 ? m.progress+dt : 0;
-      if(m.progress>=stage.seconds) completeCampaignStage();
+      const near=relay && distance(player.x,player.y,relay.x,relay.y)<85;
+      if(campaignStage===4) {
+        m.progress=near ? Math.min(stage.seconds,m.progress+dt) : 0;
+        if(near && m.progress<stage.seconds) {
+          m.eventStep=(m.eventStep||0)+dt;
+          if(m.eventStep>=2.2) {
+            m.eventStep=0;
+            sandboxHazards.push({x:player.x,y:player.y,radius:110,timer:1.6,max:1.6,damage:16,
+              type:m.attackToggle?"fire":"air"});
+            m.attackToggle=!m.attackToggle;
+            if(enemies.filter(e=>!e.dead).length<10) spawnCampaignSquad(relay,["scout"]);
+          }
+        }
+        if(m.progress>=stage.seconds){ completeCampaignStage(); return; }
+      } else {
+        m.progress=near ? m.progress+dt : 0;
+        if(m.progress>=stage.seconds){ completeCampaignStage(); return; }
+      }
     }
   }
   function updateCampaignHud() {
@@ -578,47 +666,91 @@
     context.fillText(campaignStage===0 && m.phase==="extract"?"EXTRACTION":"RELAY",p.x,p.y-90);context.restore();
   }
 
+  function fireCampaignTower(tower, difficulty, attack) {
+    const def = TOWER_VARIANTS[tower.variant] || TOWER_VARIANTS.burst;
+    if (attack === "fire" || attack === "air" || attack === "field") {
+      const radius = towerHazardRadius(attack);
+      const timer = attack === "air" ? 1.6 : attack === "fire" ? 1.35 : 1.45;
+      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius, timer, max: timer,
+        damage: (attack === "air" ? 22 : attack === "fire" ? 12 : 16) * difficulty, type: attack });
+    } else if (attack === "swarm") {
+      const alive = enemies.filter(e => !e.dead).length;
+      if (alive < 16) {
+        const count = tower.variant === "boss" ? ((tower.bossPhase || 1) >= 3 ? 4 : 3) : 3;
+        const types = count >= 4 ? ["elite", "brute", "scout", "scout"] : ["brute", "scout", "scout"];
+        const origin = { x: tower.x + Math.cos(tower.angle) * 120, y: tower.y + Math.sin(tower.angle) * 120 };
+        for (let n = 0; n < count; n++) spawnEnemy(types[n % types.length], findFreeNear(origin, 10, 60));
+      }
+    } else {
+      const offsets = attack === "burst" ? [-0.17, 0, 0.17] :
+        attack === "pulse" ? Array.from({ length: 8 }, (_, i) => i * TAU / 8) : [0];
+      const base = tower.lockAngle;
+      for (const offset of offsets) {
+        const angle = base + offset;
+        const bx = tower.x + Math.cos(angle) * (tower.radius + 24);
+        const by = tower.y + Math.sin(angle) * (tower.radius + 24);
+        spawnEnemyBullet(bx, by, angle, attack === "long" ? 680 : attack === "pulse" ? 430 : 500,
+          (attack === "long" ? 20 : attack === "burst" ? 11 : 9) * difficulty, 5, def.color);
+      }
+    }
+    tower.recoil = 1;
+    const mx = tower.x + Math.cos(tower.lockAngle) * (tower.radius + 24);
+    const my = tower.y + Math.sin(tower.lockAngle) * (tower.radius + 24);
+    addMuzzleFlash(mx, my, tower.lockAngle, { color: def.color, key: "tower", pellets: 1 });
+    if (distance(tower.x, tower.y, player.x, player.y) < 1200) Sound.towerShot();
+  }
   function updateCampaignTowers(dt) {
     const difficulty={easy:.8,normal:1,hard:1.2}[campaignDifficulty]||1;
     for(let i=0;i<towers.length;i++){
       const t=towers[i]; if(!t.alive) continue;
+      const def=TOWER_VARIANTS[t.variant] || TOWER_VARIANTS.burst;
       t.recoil=Math.max(0,t.recoil-dt*6);
-      if(t.variant==="boss" && t.hp<t.maxHp*.5 && !t.enraged){
-        t.enraged=true;announce("CITADEL PHASE II","OVERLORD SYSTEMS ACCELERATED","danger");
-      }
-      const d=distance(t.x,t.y,player.x,player.y), visible=d<950 && lineOfSight(t.x,t.y,player.x,player.y);
+      updateBossPhase(t);
+      const tempo=towerTempo(t);
+      const range=950+(t.variant==="boss"?140:0);
+      const d=distance(t.x,t.y,player.x,player.y);
+      const visible=player.alive && d<range && lineOfSight(t.x,t.y,player.x,player.y);
       t.hasLos=visible;
       const aim=Math.atan2(player.y-t.y,player.x-t.x);
-      t.angle=turnToward(t.angle,aim,dt*(2.2+campaignStage*.15));
-      t.fireTimer-=dt;
-      if(t.phase==="charge"){
-        t.phaseTimer-=dt;
-        if(t.phaseTimer<=0){
-          const attack=t.variant==="boss" ? ["fire","air","swarm"][t.cycle++%3] : i===1?"air":"fire";
-          if(attack==="swarm") {
-            const p=findFreeNear({x:t.x+110,y:t.y},15,65);
-            if(enemies.filter(e=>!e.dead).length<16)
-              for(let n=0;n<3;n++) spawnEnemy(n===0?"brute":"scout",findFreeNear(p,10,45));
-          } else {
-            sandboxHazards.push({x:t.lockX,y:t.lockY,radius:attack==="air"?125:80,timer:1.25,max:1.25,
-              damage:(attack==="air"?20:9)*difficulty,type:attack});
+      t.phaseTimer=(t.phaseTimer??1)-dt;
+      if(t.phase==="ready"){
+        if(visible){
+          t.angle=turnToward(t.angle,aim,dt*3.2);
+          if(t.phaseTimer<=0){
+            const attack=nextTowerAttack(t);
+            t.pendingAttack=attack;
+            t.phase="charge";
+            t.lockX=player.x;t.lockY=player.y;
+            t.lockAngle=attack==="pulse" ? aim : Math.atan2(t.lockY-t.y,t.lockX-t.x);
+            let charge=attack==="air"?1.55:attack==="fire"?1.3:attack==="field"?1.45:(def.charge||1.1);
+            charge=Math.max(attack==="air"?1.0:0.85,charge*tempo);
+            t.chargeMax=charge;t.phaseTimer=charge;
+            if(d<900) Sound.towerWarning(t.variant==="boss"?"boss":attack==="air"?"air":"fire");
           }
-          t.phase="exposed";t.phaseTimer=2;t.recoil=1;
-          Sound.towerShot();
+        }
+      } else if(t.phase==="charge"){
+        if(t.pendingAttack!=="pulse") t.angle=turnToward(t.angle,t.lockAngle,dt*6);
+        if(t.phaseTimer<=0){
+          fireCampaignTower(t,difficulty,t.pendingAttack||"fire");
+          t.phase="exposed";
+          t.phaseTimer=(def.exposed||1.4)*Math.max(0.75,tempo);
+          t.pendingAttack=null;
         }
       } else if(t.phase==="exposed"){
-        t.phaseTimer-=dt;if(t.phaseTimer<=0){t.phase="ready";t.fireTimer=(t.enraged?1.5:2.5)/difficulty;}
-      } else if(visible && t.fireTimer<=0){
-        if(campaignStage>=1 && (i<2 || t.variant==="boss")){
-          t.phase="charge";t.phaseTimer=t.enraged ? .85 : 1.2;t.lockX=player.x;t.lockY=player.y;t.lockAngle=aim;
-          Sound.towerWarning(i===1?"air":"fire");
-        } else {towerFire(t);t.fireTimer=rand(2,2.8)/difficulty;}
+        if(t.phaseTimer<=0){
+          t.phase="ready";
+          t.phaseTimer=((def.cooldown||2.5)*tempo)/(0.85+difficulty*0.15);
+        }
+      } else {
+        t.phase="ready";t.phaseTimer=rand(.8,1.6);
       }
+      t.fireTimer=t.phase==="charge" ? t.phaseTimer : 1;
     }
     for(const h of sandboxHazards){
       h.timer-=dt;
       if(h.timer<=0 && h.timer>-dt){
-        addRing(h.x,h.y,12,h.radius,"rgba(255,112,70,.8)",.4);
+        const color=h.type==="air"?"rgba(255,184,117,.85)":h.type==="field"?"rgba(170,140,255,.85)":"rgba(255,112,70,.8)";
+        addRing(h.x,h.y,12,h.radius,color,.4);
         if(distance(h.x,h.y,player.x,player.y)<h.radius) damagePlayer(h.damage,1,0);
         if(h.type==="fire") sandboxFireFields.push({x:h.x,y:h.y,radius:h.radius,life:3,tick:0,damage:3*difficulty});
       }
@@ -630,19 +762,55 @@
     }
     sandboxFireFields=sandboxFireFields.filter(f=>f.life>0);
   }
+  function drawHazardTelegraph(h, accent) {
+    const danger = h.type === "air" ? "#ffb875" : h.type === "field" ? "#b59cff" : "#ff8053";
+    const fill = h.type === "air" ? "rgba(255,170,95,0.16)" : h.type === "field" ? "rgba(160,130,255,0.16)" : "rgba(255,95,45,0.18)";
+    const progress = clamp(1 - h.timer / Math.max(0.01, h.max || 1), 0, 1);
+    context.save();
+    context.fillStyle = fill; context.strokeStyle = accent || danger; context.lineWidth = 3;
+    context.beginPath(); context.arc(h.x, h.y, h.radius, 0, TAU); context.fill(); context.stroke();
+    context.strokeStyle = danger; context.lineWidth = 2;
+    context.beginPath(); context.arc(h.x, h.y, h.radius * progress, 0, TAU); context.stroke();
+    context.fillStyle = danger;
+    context.beginPath(); context.arc(h.x, h.y, 5 + progress * 6, 0, TAU); context.fill();
+    context.setLineDash([6, 6]); context.lineWidth = 1.5;
+    context.beginPath(); context.moveTo(h.x, h.y); context.lineTo(h.x, h.y - h.radius); context.stroke();
+    context.setLineDash([]);
+    context.fillStyle = "#ffe0c2"; context.font = "700 12px monospace"; context.textAlign = "center";
+    context.fillText(towerAttackLabel(h.type || "fire") + " " + Math.max(0, h.timer).toFixed(1) + "s", h.x, h.y - h.radius - 9);
+    context.restore();
+  }
   function drawCampaignHazards() {
     if(G.mode!=="campaign") return;
     context.save();
     for(const t of towers) if(t.alive && t.phase==="charge"){
-      context.strokeStyle="#ff8650";context.lineWidth=3;context.setLineDash([8,6]);
-      context.beginPath();context.arc(t.lockX,t.lockY,80,0,TAU);context.stroke();context.setLineDash([]);
+      const def=TOWER_VARIANTS[t.variant] || TOWER_VARIANTS.burst;
+      const attack=t.pendingAttack || "fire";
+      const radius=towerHazardRadius(attack);
+      const timer=Math.max(0,t.phaseTimer).toFixed(1)+"s";
+      const progress=clamp(1-t.phaseTimer/Math.max(.01,t.chargeMax||1),0,1);
+      if(radius>0){
+        drawHazardTelegraph({x:t.lockX,y:t.lockY,radius,timer:t.phaseTimer,max:t.chargeMax||1,type:attack}, def.color);
+      } else if(attack==="pulse"){
+        context.strokeStyle=def.color;context.lineWidth=3;context.setLineDash([8,6]);
+        context.beginPath();context.arc(t.x,t.y,t.radius+18+progress*90,0,TAU);context.stroke();context.setLineDash([]);
+        context.fillStyle=def.color;context.font="700 12px monospace";context.textAlign="center";
+        context.fillText("PULSE "+timer,t.x,t.y-t.radius-40);
+      } else {
+        const offsets=attack==="burst"?[-0.17,0,0.17]:[0];
+        context.strokeStyle=hexToRgba(def.color,0.72);context.lineWidth=attack==="long"?3:1.5;
+        context.setLineDash(attack==="long"?[12,6]:[7,8]);
+        for(const off of offsets){
+          const a=t.lockAngle+off;
+          context.beginPath();context.moveTo(t.x+Math.cos(a)*(t.radius+16),t.y+Math.sin(a)*(t.radius+16));
+          context.lineTo(t.x+Math.cos(a)*(t.radius+16+560*progress),t.y+Math.sin(a)*(t.radius+16+560*progress));context.stroke();
+        }
+        context.setLineDash([]);
+        context.fillStyle=def.color;context.font="700 12px monospace";context.textAlign="center";
+        context.fillText(towerAttackLabel(attack)+" "+timer,t.x,t.y-t.radius-40);
+      }
     }
-    for(const h of sandboxHazards){
-      context.fillStyle="rgba(255,90,45,.18)";context.strokeStyle="#ff8650";context.lineWidth=3;
-      context.beginPath();context.arc(h.x,h.y,h.radius,0,TAU);context.fill();context.stroke();
-      context.fillStyle="#ffd3ac";context.font="700 12px monospace";context.textAlign="center";
-      context.fillText((h.type==="air"?"SKYFALL":"CINDER")+" "+h.timer.toFixed(1)+"s",h.x,h.y-h.radius-8);
-    }
+    for(const h of sandboxHazards) drawHazardTelegraph(h);
     for(const f of sandboxFireFields){
       context.fillStyle="rgba(255,85,28,.24)";context.beginPath();context.arc(f.x,f.y,f.radius,0,TAU);context.fill();
     }
@@ -651,6 +819,7 @@
 
   function completeCampaignStage() {
     if(campaignStage===CAMPAIGN_STAGES.length-1){triggerEnd("victory");return;}
+    Media.playCue("cue-mission-complete");
     const score=G.score, elapsed=G.elapsed, time=G.time, hp=player.hp, weapons=player.weapons, weapon=player.weapon;
     campaignStage++;buildLevel();
     G.score=score+1000;G.elapsed=elapsed;G.time=time;
@@ -671,6 +840,7 @@
     ammo: { label: "AMMO", symbol: "A", color: "#ffb565" },
 
     cache: { label: "SUPPLY CACHE", symbol: "C", color: "#ffeb86" },
+    gear: { label: "GEAR CACHE", symbol: "E", color: "#c69aff" },
     shield: { label: "SHIELD", symbol: "◇", color: "#a89cff", duration: 14 },
     support: { label: "SUPPORT DRONES", symbol: "N", color: "#78efb0", duration: 20 },
     laser: { label: "LASER", symbol: "L", color: "#ff72df", duration: 10 },
@@ -679,6 +849,46 @@
   };
 
   const SANDBOX_POWER_IDS = ["rapid", "speed", "overcharge", "dash", "ammo", "shield", "support", "laser", "burst"];
+
+  // Gun crates: a one-magazine weapon that drops at random in Sandbox.
+  const GUN_DROPS = ["rocket", "rail", "ricochet", "nova", "echo", "comet", "prism", "arc"];
+  const GUN_DROP_CHANCE = 0.25;
+  for (const key of GUN_DROPS) {
+    SANDBOX_POWERS["gun:" + key] = { label: WEAPONS[key].name, symbol: "G", color: WEAPONS[key].color, gun: key };
+  }
+  let bonusGun = null;
+
+  function equipBonusGun(key) {
+    const previous = bonusGun ? bonusGun.previous : player.weapon;
+    dropBonusGun();
+    // A gun already in the loadout just gets extra ammo.
+    if (loadout.includes(key)) {
+      player.weapons[key].reserve += WEAPONS[key].magSize * 2;
+      announce(WEAPONS[key].name, "+2 MAGAZINES // LOADOUT AMMO RESTOCKED", "amber");
+      updateHud(true);
+      return;
+    }
+    bonusGun = { key, previous };
+    player.weapons[key] = { mag: WEAPONS[key].magSize, reserve: 0 };
+    player.weapon = key;
+    player.reloadTimer = 0;
+    player.reloadTotal = 0;
+    player.fireCooldown = 0;
+    player.emptyTimer = 0;
+    announce(WEAPONS[key].name, "TEMP WEAPON // ONE MAGAZINE // SWITCHING DISCARDS IT", "amber");
+    updateHud(true);
+  }
+
+  function dropBonusGun() {
+    if (!bonusGun) return;
+    delete player.weapons[bonusGun.key];
+    if (player.weapon === bonusGun.key) {
+      player.weapon = bonusGun.previous;
+      player.reloadTimer = 0;
+      player.reloadTotal = 0;
+    }
+    bonusGun = null;
+  }
 
   let sandboxBuffs = { rapid: 0, speed: 0, overcharge: 0, dash: 0, shield: 0, support: 0, laser: 0 };
   let sandboxPowerEffects = [];
@@ -1107,6 +1317,56 @@
     boss: { label: "Citadel Overlord", color: "#ff4058", charge: 1.6, cooldown: 3.5, exposed: 2.2 },
   };
 
+  for (const [variantKey, def] of Object.entries(TOWER_VARIANTS)) {
+    def.cycle = variantKey === "boss" ? ["fire", "air", "swarm"] : [variantKey];
+  }
+
+  function towerHazardRadius(attack) {
+    return attack === "air" ? 125 : attack === "fire" ? 85 : attack === "field" ? 95 : 0;
+  }
+
+  function towerAttackLabel(attack) {
+    return ({ fire: "CINDER", air: "SKYFALL", field: "SHOCK FIELD", swarm: "HIVE", burst: "BURST",
+      pulse: "PULSE", long: "RAIL", boss: "OVERLORD" })[attack] || String(attack || "ATTACK").toUpperCase();
+  }
+
+  function nextTowerAttack(tower) {
+    const def = TOWER_VARIANTS[tower.variant] || TOWER_VARIANTS.burst;
+    const cycle = def.cycle || [tower.variant || "fire"];
+    const index = Number.isFinite(tower.attackCycle) ? tower.attackCycle : 0;
+    tower.attackCycle = index + 1;
+    return cycle[Math.abs(index) % cycle.length];
+  }
+
+  function towerTempo(tower) {
+    if (tower.variant !== "boss") return 1;
+    const phase = tower.bossPhase || 1;
+    return phase >= 3 ? 0.68 : phase === 2 ? 0.84 : 1;
+  }
+
+  function updateBossPhase(tower) {
+    if (!tower || tower.variant !== "boss" || !tower.alive) return;
+    const ratio = tower.maxHp > 0 ? tower.hp / tower.maxHp : 0;
+    const phase = ratio <= 0.33 ? 3 : ratio <= 0.66 ? 2 : 1;
+    if (phase > (tower.bossPhase || 1)) {
+      tower.bossPhase = phase;
+      tower.enraged = true;
+      if (phase === 2) announce("CITADEL PHASE II", "OVERLORD SYSTEMS ACCELERATED", "danger");
+      else announce("CITADEL PHASE III", "OVERLORD ENRAGED // ATTACKS ACCELERATED", "danger");
+      addRing(tower.x, tower.y, 30, 160, "rgba(255,64,88,0.85)", 0.6);
+      Sound.towerWarning("boss");
+      Media.playCue("cue-boss-phase");
+    }
+  }
+
+  const CAMPAIGN_TOWER_VARIANTS = [
+    ["long", "air", "burst"],
+    ["air", "fire", "field"],
+    ["fire", "swarm", "burst"],
+    ["long", "pulse", "field"],
+    ["pulse", "air", "boss"]
+  ];
+
   const LOOT_RARITIES = {
 
     common: { label: "Common", color: "#b6c6c2", power: 1 },
@@ -1211,6 +1471,8 @@
     weaponName: document.getElementById("weapon-name"),
 
     weaponTag: document.getElementById("weapon-tag"),
+
+    bonusWeapon: document.getElementById("bonus-weapon"),
 
     ammoValue: document.getElementById("ammo-value"),
 
@@ -1353,6 +1615,20 @@
 
     let muted = safeStorageGet(MUTE_KEY, "0") === "1";
 
+    let volume = clamp(Number(safeStorageGet(VOLUME_KEY, "0.7")), 0, 1);
+
+    if (!Number.isFinite(volume)) volume = 0.7;
+
+    const MASTER_BASE = 0.3;
+
+    function applyVolume() {
+
+      if (!master) return;
+
+      try { master.gain.value = MASTER_BASE * volume; } catch (error) {}
+
+    }
+
 
 
     function init() {
@@ -1379,7 +1655,7 @@
 
         master = audioContext.createGain();
 
-        master.gain.value = 0.2;
+        master.gain.value = MASTER_BASE * volume;
 
         master.connect(audioContext.destination);
 
@@ -1528,6 +1804,24 @@
       init,
 
       isMuted: () => muted,
+
+      getVolume: () => volume,
+
+      setVolume(value) {
+
+        const parsed = Number(value);
+
+        volume = clamp(Number.isFinite(parsed) ? parsed : 0, 0, 1);
+
+        volume = Math.round(volume * 100) / 100;
+
+        safeStorageSet(VOLUME_KEY, String(volume));
+
+        applyVolume();
+
+        return volume;
+
+      },
 
       toggle() {
 
@@ -1700,6 +1994,290 @@
 
   // =========================================================================
 
+  // Optional media slots (assets/media-manifest.json). All media is optional:
+
+  // missing files, file:// pages, blocked autoplay and slow networks must
+
+  // never block gameplay, so every hook degrades to a silent no-op.
+
+  // =========================================================================
+
+  const MEDIA_MANIFEST_URL = "assets/media-manifest.json";
+
+  const Media = (() => {
+
+    let manifest = null;
+
+    let loading = null;
+
+    let introPlayed = false;
+
+    let introDismissed = false;
+
+    let activeIntroClose = null;
+
+    let cueTimer = null;
+
+    const probes = new Map();
+
+    const httpProtocol = () => window.location.protocol === "http:" || window.location.protocol === "https:";
+
+    function slotById(id) {
+
+      const slots = Array.isArray(manifest?.slots) ? manifest.slots : [];
+
+      return slots.find(slot => slot && slot.id === id && typeof slot.path === "string" && slot.path && slot.enabled !== false) || null;
+
+    }
+
+    function loadManifest() {
+
+      if (manifest) return Promise.resolve(manifest);
+
+      if (!httpProtocol() || typeof fetch !== "function") return Promise.resolve(null);
+
+      if (!loading) {
+
+        loading = fetch(MEDIA_MANIFEST_URL, { cache: "no-store" })
+
+          .then(response => response.ok ? response.json() : null)
+
+          .then(data => {
+
+            if (data && Array.isArray(data.slots)) manifest = data;
+
+            return manifest;
+
+          })
+
+          .catch(() => null);
+
+      }
+
+      return loading;
+
+    }
+
+    async function probe(id) {
+
+      await loadManifest();
+
+      const slot = slotById(id);
+
+      if (!slot || !httpProtocol() || typeof fetch !== "function") return null;
+
+      if (!probes.has(slot.path)) {
+
+        probes.set(slot.path, fetch(slot.path, { method: "HEAD", cache: "no-store" })
+
+          .then(response => (response.ok || response.status === 206) ? slot : null)
+
+          .catch(() => null));
+
+      }
+
+      return probes.get(slot.path);
+
+    }
+
+    function dismissIntro() {
+
+      introDismissed = true;
+
+      if (activeIntroClose) activeIntroClose();
+
+    }
+
+    async function playIntro() {
+
+      if (introPlayed) return false;
+
+      introPlayed = true;
+
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+
+      const overlay = document.getElementById("intro-overlay");
+
+      const video = document.getElementById("intro-video");
+
+      const skip = document.getElementById("intro-skip");
+
+      if (!overlay || !video) return false;
+
+      const slot = await probe("intro");
+
+      if (!slot || introDismissed) return false;
+
+      let closed = false;
+
+      let guard = null;
+
+      let limit = null;
+
+      const close = () => {
+
+        if (closed) return;
+
+        closed = true;
+
+        if (guard) window.clearTimeout(guard);
+
+        if (limit) window.clearTimeout(limit);
+
+        overlay.classList.add("is-hidden");
+
+        overlay.setAttribute("aria-hidden", "true");
+
+        overlay.dataset.state = "idle";
+
+        try { video.pause(); video.removeAttribute("src"); video.load(); } catch (error) {}
+
+        window.removeEventListener("keydown", onKey, true);
+
+        document.removeEventListener("pointerdown", onPointer, true);
+
+        skip?.removeEventListener("click", onSkip);
+
+        if (activeIntroClose === close) activeIntroClose = null;
+
+      };
+
+      const onSkip = event => { event.preventDefault(); event.stopPropagation(); close(); };
+
+      const onKey = () => { if (!closed) close(); };
+
+      const onPointer = event => { if (!closed && event.target !== skip) close(); };
+
+      activeIntroClose = close;
+
+      skip?.addEventListener("click", onSkip);
+
+      window.addEventListener("keydown", onKey, true);
+
+      document.addEventListener("pointerdown", onPointer, true);
+
+      overlay.dataset.state = "loading";
+
+      overlay.classList.remove("is-hidden");
+
+      overlay.setAttribute("aria-hidden", "false");
+
+      video.muted = true;
+
+      video.playsInline = true;
+
+      video.preload = "auto";
+
+      const maxMs = clamp(Number(slot.maxDuration) || 6, 1, 8) * 1000;
+
+      guard = window.setTimeout(close, 2500);
+
+      video.addEventListener("ended", close, { once: true });
+
+      video.addEventListener("error", close, { once: true });
+
+      video.src = slot.path;
+
+      try {
+
+        video.play().then(() => {
+
+          if (closed) return;
+
+          if (guard) window.clearTimeout(guard);
+
+          overlay.dataset.state = "playing";
+
+          limit = window.setTimeout(close, maxMs);
+
+        }).catch(close);
+
+      } catch (error) { close(); }
+
+      return true;
+
+    }
+
+    async function regionCue(regionName) {
+
+      const cue = document.getElementById("region-cue");
+
+      const video = document.getElementById("region-cue-video");
+
+      const label = document.getElementById("region-cue-label");
+
+      if (!cue || !video || !regionName) return;
+
+      if (cueTimer) { window.clearTimeout(cueTimer); cueTimer = null; }
+
+      const slug = String(regionName).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+      const slot = await probe("region-" + slug);
+
+      if (!slot) { cue.classList.add("is-hidden"); return; }
+
+      if (label) label.textContent = String(slot.caption || regionName).toUpperCase();
+
+      try {
+
+        video.muted = true;
+
+        video.playsInline = true;
+
+        video.src = slot.path;
+
+        video.currentTime = 0;
+
+        await video.play();
+
+        cue.classList.remove("is-hidden");
+
+        cueTimer = window.setTimeout(() => {
+
+          cue.classList.add("is-hidden");
+
+          try { video.pause(); } catch (error) {}
+
+        }, clamp(Number(slot.maxDuration) || 3.2, 1, 5) * 1000);
+
+      } catch (error) { cue.classList.add("is-hidden"); }
+
+    }
+
+    async function playCue(id) {
+
+      const slot = await probe(id);
+
+      if (!slot || typeof Audio !== "function" || Sound.isMuted()) return false;
+
+      try {
+
+        const audio = new Audio(slot.path);
+
+        audio.volume = clamp(Number(slot.volume) || 0.6, 0, 1) * Sound.getVolume();
+
+        audio.play().catch(() => {});
+
+        return true;
+
+      } catch (error) { return false; }
+
+    }
+
+    return {
+
+      loadManifest, probe, playIntro, dismissIntro, regionCue, playCue,
+
+      state: () => ({ manifest: Boolean(manifest), introPlayed, introOpen: Boolean(activeIntroClose) }),
+
+    };
+
+  })();
+
+
+
+  // =========================================================================
+
   // Runtime state
 
   // =========================================================================
@@ -1741,11 +2319,19 @@
   function bindTouchControls() {
     const coarse = window.matchMedia("(pointer: coarse)");
     const noHover = window.matchMedia("(hover: none)");
+    let touchDetected = false;
     function applyMode() {
-      touchEnabled = coarse.matches || (navigator.maxTouchPoints > 0 && noHover.matches);
+      touchEnabled = touchDetected || coarse.matches || (navigator.maxTouchPoints > 0 && noHover.matches);
       document.body.classList.toggle("touch-enabled", touchEnabled);
       resetTouchInput();
     }
+    function noteTouch(event) {
+      if (event.type === "touchstart" || event.pointerType === "touch" || event.pointerType === "pen") {
+        if (!touchDetected) { touchDetected = true; applyMode(); }
+      }
+    }
+    window.addEventListener("pointerdown", noteTouch, { capture: true, passive: true });
+    window.addEventListener("touchstart", noteTouch, { capture: true, passive: true });
     if (coarse.addEventListener) coarse.addEventListener("change", applyMode);
     if (noHover.addEventListener) noHover.addEventListener("change", applyMode);
     applyMode();
@@ -2832,6 +3418,7 @@
     G.maxActive = 8;
 
     G.debugInvincible = false;
+    bonusGun = null;
 
     lastHudState = {};
 
@@ -2934,7 +3521,9 @@
 
       eventTimer: 35, eventTime: 0, gear: {}, mission: null, missionDeck: [], discovered: new Set(),
 
-      lastContact: null, contactTime: 0, event: "", extracted: false
+      lastContact: null, contactTime: 0, event: "", extracted: false, currentRegion: null,
+
+      regionEventTimer: 0, regionEventTime: 0, regionEventPattern: null, extractPulse: 0
 
     };
 
@@ -2946,7 +3535,7 @@
 
     sandboxSites = [];
 
-    sandboxDirector = { nextId: 0, deployTimer: 2, squads: new Map() };
+    sandboxDirector = { nextId: 0, deployTimer: 2, squads: new Map(), recentSpawns: [] };
 
     gearRewardAdvances = false;
 
@@ -2968,6 +3557,16 @@
 
       tower.lockAngle = tower.angle;
 
+      tower.lockX = tower.x;
+
+      tower.lockY = tower.y;
+
+      tower.attackCycle = 0;
+
+      tower.bossPhase = 1;
+
+      tower.enraged = false;
+
     });
 
     if(career.supply) {
@@ -2982,9 +3581,11 @@
     const bossHp = Math.round(TOWER_MAX_HP * profile.towerHp * 2.2);
     towers.push({ id: "Z", area: "Ground Zero", x: 1800, y: 960, radius: 82,
       hp: bossHp, maxHp: bossHp, angle: 0, alive: true, flash: 0, recoil: 0,
-      variant: "boss", phase: "ready", phaseTimer: 2, lockAngle: 0, attackCycle: 0 });
+      variant: "boss", phase: "ready", phaseTimer: 2, lockAngle: 0, attackCycle: 0,
+      bossPhase: 1, enraged: false, lockX: 1800, lockY: 960, hasLos: false, pulse: rand(0, TAU) });
 
     sandboxDropTimer = 1;
+    bonusGun = null;
 
     setSandboxHud(true);
 
@@ -3006,21 +3607,131 @@
     return SANDBOX_REGIONS[(y >= 1250 ? 2 : 0) + (x >= 1800 ? 1 : 0)];
   }
 
-  function deploySandboxSquad(types) {
+  function deploySandboxSquad(types, fixedPoint = null) {
 
-    let point = null;
+    const recent = (sandboxDirector.recentSpawns ||= []);
 
-    for (let i = 0; !point && i < 70; i++) {
+    const now = G.time;
 
-      const a = rand(0, TAU), d = rand(700, 1000);
+    for (let i = recent.length - 1; i >= 0; i--) if (now - recent[i].time > 14) recent.splice(i, 1);
 
-      const x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d;
+    const extraction = sandboxRun?.extraction;
 
-      if (!circleBlocked(x, y, 65)) { point = { x, y }; break; }
+    const extractionClear = extraction ? (sandboxRun.extracting ? 480 : 240) : 0;
+
+    function safeSpawn(x, y, minPlayerDistance) {
+
+      if (circleBlocked(x, y, 65)) return false;
+
+      if (x < WORLD.pad + 90 || y < WORLD.pad + 90 || x > WORLD.w - WORLD.pad - 90 || y > WORLD.h - WORLD.pad - 90) return false;
+
+      if (minPlayerDistance && distance(x, y, player.x, player.y) < minPlayerDistance) return false;
+
+      if (extraction && distance(x, y, extraction.x, extraction.y) < extractionClear) return false;
+
+      return true;
 
     }
 
-    if (!point) point = findRunSpot(420, 650);
+    let point = null;
+
+    if (fixedPoint) {
+
+      const fx = fixedPoint.x, fy = fixedPoint.y;
+
+      if (safeSpawn(fx, fy, 180)) point = { x: fx, y: fy };
+
+      else {
+
+        for (let i = 0; i < 40 && !point; i++) {
+
+          const a = rand(0, TAU), d = rand(12, 65);
+
+          const x = fx + Math.cos(a) * d, y = fy + Math.sin(a) * d;
+
+          if (safeSpawn(x, y, 180)) point = { x, y };
+
+        }
+
+      }
+
+    }
+
+    if (!point) {
+
+      let best = null, bestScore = -Infinity;
+
+      for (let i = 0; i < 90; i++) {
+
+        const a = rand(0, TAU), d = rand(680, 1000);
+
+        const x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d;
+
+        if (!safeSpawn(x, y, 560)) continue;
+
+        const angle = Math.atan2(y - player.y, x - player.x);
+
+        const recentPenalty = recent.some(r => Math.abs(Math.atan2(Math.sin(angle - r.angle), Math.cos(angle - r.angle))) < 0.65);
+
+        const visible = lineOfSight(x, y, player.x, player.y);
+
+        const score = (visible ? 0 : 3) + (recentPenalty ? -4 : 2) + rand(0, 1);
+
+        if (score > bestScore) { bestScore = score; best = { x, y }; }
+
+        if (score >= 4.5) break;
+
+      }
+
+      if (best) point = best;
+
+    }
+
+    if (!point) {
+
+      for (let i = 0; i < 70 && !point; i++) {
+
+        const a = rand(0, TAU), d = rand(560, 860);
+
+        const x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d;
+
+        if (safeSpawn(x, y, 460)) point = { x, y };
+
+      }
+
+    }
+
+    if (!point) {
+
+      // Deterministic far-corner fallback that still respects collision bounds,
+
+      // player spacing and the extraction safe zone.
+
+      const margin = WORLD.pad + 100;
+
+      let best = null, bestDistance = -1;
+
+      for (let y = margin; y <= WORLD.h - margin; y += 130) {
+
+        for (let x = margin; x <= WORLD.w - margin; x += 130) {
+
+          if (!safeSpawn(x, y, 0)) continue;
+
+          const d = distance(x, y, player.x, player.y);
+
+          if (d > bestDistance) { bestDistance = d; best = { x, y }; }
+
+        }
+
+      }
+
+      point = best || findFreeNear(player, 460, 700);
+
+    }
+
+    recent.push({ angle: Math.atan2(point.y - player.y, point.x - player.x), time: now });
+
+    if (recent.length > 5) recent.shift();
 
     const id = ++sandboxDirector.nextId;
 
@@ -3049,6 +3760,8 @@
     });
 
     addRing(point.x, point.y, 25, 105, "rgba(255,125,80,0.7)", 1.1);
+
+    return { id, point };
 
   }
 
@@ -3447,21 +4160,28 @@
     const region = sandboxRegion(player.x, player.y);
     if (run.currentRegion !== region.name) {
       run.currentRegion = region.name;
-      run.regionEventTimer = 22; run.regionEventTime = 0;
+      run.regionEventTimer = 22; run.regionEventTime = 0; run.regionEventPattern = null;
       announce(region.name.toUpperCase(), region.line, region === CENTRAL_REGION || region.pattern === "F" ? "danger" : "teal");
+      Media.regionCue(region.name);
     }
-    run.regionEventTime = Math.max(0,(run.regionEventTime || 0)-dt);
-    run.regionEventTimer = (run.regionEventTimer || 0)-dt;
-    if(run.regionEventTimer<=0) {
-      run.regionEventTimer=30; run.regionEventTime=8;
-      const messages={F:["HEAT SURGE","Switch lock builds faster."], S:["WHITEOUT","Visibility is reduced."],
-        D:["SANDSTORM","Aim spread is increased."], M:["ROCKFALL","Watch the marked impact zone."],
-        C:["CITADEL ALERT","Enemy deployments are accelerated."]};
-      const msg=messages[region.pattern]; announce(msg[0],msg[1],"amber");
-      if(region.pattern==="M") {
-        sandboxHazards.push({x:player.x+player.vx*.35,y:player.y+player.vy*.35,
-          radius:95,timer:1.8,max:1.8,damage:14*sandboxProfile().damage,
-          type:region.pattern==="F"?"fire":"air"});
+    const previousRegionEvent = run.regionEventTime || 0;
+    run.regionEventTime = Math.max(0, previousRegionEvent - dt);
+    if (previousRegionEvent > 0 && run.regionEventTime <= 0 && run.regionEventPattern) {
+      G.score += 250;
+      addFloatText(player.x, player.y - 26, "REGION EVENT SURVIVED +250", "#ffd66b");
+      run.regionEventPattern = null;
+    }
+    run.regionEventTimer = (run.regionEventTimer || 0) - dt;
+    if (run.regionEventTimer <= 0) {
+      run.regionEventTimer = 30; run.regionEventTime = 8; run.regionEventPattern = region.pattern;
+      const messages = { F: ["HEAT SURGE", "Switch lock builds faster."], S: ["WHITEOUT", "Visibility is reduced."],
+        D: ["SANDSTORM", "Aim spread is increased."], M: ["ROCKFALL", "Watch the marked impact zone."],
+        C: ["CITADEL ALERT", "Enemy deployments are accelerated."] };
+      const msg = messages[region.pattern]; announce(msg[0], msg[1], "amber");
+      if (region.pattern === "M") {
+        sandboxHazards.push({ x: player.x + player.vx * .35, y: player.y + player.vy * .35,
+          radius: 95, timer: 1.8, max: 1.8, damage: 14 * sandboxProfile().damage,
+          type: "air" });
       }
     }
     for (const region of SANDBOX_REGIONS) {
@@ -3538,6 +4258,20 @@
 
     G.score += 800 + sandboxRun.round * 100;
 
+    const healed = Math.min(15, player.maxHp - player.hp);
+
+    player.hp = Math.min(player.maxHp, player.hp + 15);
+
+    for (const key of loadout) {
+
+      if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += WEAPONS[key].magSize;
+
+    }
+
+    sandboxRun.lastMissionReward = "+1 magazine each" + (healed > 0 ? ", +" + Math.round(healed) + " HP" : "");
+
+    addFloatText(player.x, player.y - 28, "MISSION BONUS +1 MAG", "#ffd66b");
+
     offerGear(true, sandboxRun.round % 3 === 0 ? "epic" : "rare");
 
   }
@@ -3570,12 +4304,11 @@
 
     sandboxFireCounts.towers++;
 
-    const attack = tower.variant === "boss"
-      ? ["fire","air","swarm"][(tower.attackCycle++ || 0) % 3] : tower.variant;
+    const attack = nextTowerAttack(tower);
     if (attack === "fire" || attack === "air") {
       const fire = attack === "fire";
-      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: fire ? 85 : 135,
-        timer: fire ? 1 : 1.6, max: fire ? 1 : 1.6, damage: (fire ? 12 : 30)*profile.damage,
+      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: fire ? 85 : 125,
+        timer: fire ? 1.15 : 1.6, max: fire ? 1.15 : 1.6, damage: (fire ? 12 : 30)*profile.damage,
         type: attack });
     } else if (attack === "swarm") {
       const p = findFreeNear({x:tower.x+Math.cos(a)*125,y:tower.y+Math.sin(a)*125}, 15, 55);
@@ -3583,7 +4316,7 @@
       if(room>0) deploySandboxSquad(["scout","grunt","scout"].slice(0,room), p);
     } else if (tower.variant === "field") {
 
-      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: 95, timer: 1.15, max: 1.15, damage: 26 * profile.damage });
+      sandboxHazards.push({ x: tower.lockX, y: tower.lockY, radius: 95, timer: 1.35, max: 1.35, damage: 26 * profile.damage, type: "field" });
 
     } else {
 
@@ -3625,11 +4358,9 @@
 
       if (!tower.alive) continue;
 
-      const def = TOWER_VARIANTS[tower.variant];
-      if (tower.variant === "boss" && tower.hp < tower.maxHp*.5 && !tower.enraged) {
-        tower.enraged=true;
-        announce("CITADEL PHASE II", "OVERLORD SYSTEMS ACCELERATED", "danger");
-      }
+      const def = TOWER_VARIANTS[tower.variant] || TOWER_VARIANTS.burst;
+      updateBossPhase(tower);
+      const tempo = towerTempo(tower);
 
       const visible = distance(tower.x, tower.y, player.x, player.y) < profile.towerRange &&
 
@@ -3650,7 +4381,9 @@
             tower.phase = "charge";
             if(distance(tower.x,tower.y,player.x,player.y)<900) Sound.towerWarning(tower.variant);
 
-            tower.phaseTimer = def.charge * (tower.enraged ? .72 : 1) * Math.max(0.7, profile.towerRate) * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.75 : 1);
+            tower.phaseTimer = Math.max(0.85, def.charge * tempo * Math.max(0.7, profile.towerRate) * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.8 : 1));
+
+            tower.chargeMax = tower.phaseTimer;
 
             tower.lockX = player.x;
 
@@ -3672,7 +4405,7 @@
 
           tower.phase = "exposed";
 
-          tower.phaseTimer = def.exposed;
+          tower.phaseTimer = def.exposed * Math.max(.75, tempo);
 
         }
 
@@ -3680,7 +4413,7 @@
 
         tower.phase = "ready";
 
-        tower.phaseTimer = def.cooldown * (tower.enraged ? .65 : 1) * profile.towerRate * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.55 : 1);
+        tower.phaseTimer = def.cooldown * tempo * profile.towerRate * (sandboxRun.event === "surge" && sandboxRun.eventTime > 0 ? 0.55 : 1);
 
       }
 
@@ -3707,6 +4440,7 @@
     }
 
     sandboxHazards = sandboxHazards.filter(h => h.timer > 0);
+
     for (const field of sandboxFireFields) {
       field.life -= dt; field.tick -= dt;
       if (field.tick <= 0 && distance(field.x,field.y,player.x,player.y)<field.radius) {
@@ -3768,7 +4502,7 @@
     c.fillStyle = "#ff8790";
     c.fillText("GROUND ZERO", (central.x+central.w/2)*sx, (central.y+central.h/2-90)*sy);
 
-    c.fillStyle = "#58696a";
+    c.fillStyle = "rgba(160,160,168,0.28)";
 
     for (const wall of walls) if (wall.alive) c.fillRect(wall.x * sx, wall.y * sy, Math.max(2, wall.w * sx), Math.max(2, wall.h * sy));
 
@@ -3895,29 +4629,53 @@
 
     const candidates = RUN_GEAR.filter(g => sandboxRun.gear[g.slot]?.id !== g.id);
 
-    for (let i = candidates.length - 1; i > 0; i--) {
+    const picks = [];
 
-      const j = randInt(0, i);
+    // One offer per slot so every crate is a real weapon / armor / utility choice.
 
-      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    for (const slot of ["weapon", "armor", "utility"]) {
+
+      const pool = candidates.filter(g => g.slot === slot);
+
+      if (pool.length) picks.push(pool[randInt(0, pool.length - 1)]);
 
     }
 
-    sandboxChoice = candidates.slice(0, 3);
+    for (const extra of candidates) {
+
+      if (picks.length >= 3) break;
+
+      if (!picks.includes(extra)) picks.push(extra);
+
+    }
+
+    sandboxChoice = picks.slice(0, 3);
 
     sandboxRun.rewardTier = rarity;
 
-    const actions = sandboxChoice.map((item, index) => ({
+    const actions = sandboxChoice.map((item, index) => {
+
+      const equipped = sandboxRun.gear[item.slot];
+
+      const setMate = Object.values(sandboxRun.gear).some(entry => entry.slot !== item.slot && RUN_GEAR.find(g => g.id === entry.id)?.set === item.set);
+
+      const notes = [];
+
+      if (equipped) notes.push("Replaces " + RUN_GEAR.find(g => g.id === equipped.id).title);
+
+      if (setMate && GEAR_SETS[item.set]) notes.push("Completes " + GEAR_SETS[item.set].label + " bonus");
+
+      return {
 
         title: (index + 1) + " - " + item.title,
 
-        text: item.slot.toUpperCase() + " / " + item.set + " · " + item.text +
-
-          (sandboxRun.gear[item.slot] ? " · Replaces " + RUN_GEAR.find(g => g.id === sandboxRun.gear[item.slot].id).title : ""),
+        text: item.slot.toUpperCase() + " / " + item.set + " · " + item.text + (notes.length ? " · " + notes.join(" · ") : ""),
 
         run: () => chooseRunUpgrade(index)
 
-      }));
+      };
+
+    });
 
     if (!advance) actions.push({ title: "Keep current equipment", text: "Leave your loadout unchanged", run: () => {
 
@@ -3929,9 +4687,11 @@
 
     const tier = LOOT_RARITIES[rarity] || LOOT_RARITIES.common;
 
+    const rewardLine = advance && sandboxRun.lastMissionReward ? "Mission reward: " + sandboxRun.lastMissionReward + ". " : "";
+
     showRunPanel(advance ? "MISSION COMPLETE" : "EQUIPMENT CACHE",
 
-      tier.label + " equipment. Two items from the same set grant a bonus. Rarity increases item stats.", actions);
+      rewardLine + tier.label + " equipment. One item per slot; two items from the same set grant a bonus. Rarity increases item stats.", actions);
 
   }
 
@@ -3982,6 +4742,7 @@
   function finishSandboxRun(extracted) {
     G.state = "runend";
     sandboxRun.extracted = extracted;
+    if (extracted) Media.playCue("cue-extraction");
     const rank=currentRank();
     const taunts=["You did it, punk.","Damn, you made it count.","Still standing. Hell of a run."];
     const subtitle="Round "+sandboxRun.round+" · "+sandboxRun.kills+" eliminations this round · "+
@@ -4016,7 +4777,7 @@
 
       run.extractProgress = 0;
 
-      announce("EXTRACTION REQUESTED", "HOLD THE ZONE FOR 8 SECONDS", "amber");
+      announce("EXTRACTION REQUESTED", "HOLD THE ZONE FOR 8 SECONDS // BEACON REPELS BOTS", "amber");
 
       return;
 
@@ -4148,6 +4909,56 @@
 
 
 
+  const SANDBOX_EVENT_LABELS = { supply: "SUPPLY DROP", elite: "ELITE HUNT", surge: "TOWER SURGE", blackout: "BLACKOUT" };
+
+  const REGION_EVENT_LABELS = { F: "HEAT SURGE", S: "WHITEOUT", D: "SANDSTORM", M: "ROCKFALL", C: "CITADEL ALERT" };
+
+  function triggerSandboxEvent(forced = null) {
+
+    if (!sandboxRun) return false;
+
+    const events = ["supply", "elite", "surge", "blackout"];
+
+    const pool = events.filter(e => e !== sandboxRun.event);
+
+    const name = forced && events.includes(forced) ? forced : pool[randInt(0, pool.length - 1)];
+
+    sandboxRun.event = name;
+
+    sandboxRun.eventTime = 12;
+
+    sandboxRun.eventTimer = 35;
+
+    if (name === "supply") {
+
+      const spot = findRunSpot(250, 450);
+
+      spawnPickup(spot.x, spot.y, "cache", "epic");
+
+      spawnPickup(spot.x + 34, spot.y, "medkit", "rare");
+
+      announce("SUPPLY DROP", "EPIC CACHE + MEDKIT NEARBY // GRAB IT BEFORE IT FADES", "amber");
+
+    } else if (name === "elite") {
+
+      deploySandboxSquad(["elite", "support"]);
+
+      announce("ELITE HUNT", "ELITE + SUPPORT INBOUND // KILL FOR RARE GEAR", "danger");
+
+    } else if (name === "surge") {
+
+      announce("TOWER SURGE", "TOWERS RECHARGE FASTER // DESTROY ONE FOR +600", "danger");
+
+    } else {
+
+      announce("BLACKOUT", "VISIBILITY REDUCED // SURVIVE 12s FOR +400 + OVERCHARGE", "amber");
+
+    }
+
+    return true;
+
+  }
+
   function updateRunObjectives(dt) {
 
     if (!sandboxRun || G.state !== "playing") return;
@@ -4162,11 +4973,24 @@
 
     if (sandboxRun.extracting && sandboxRun.extraction) {
 
-      const inside = distance(player.x, player.y, sandboxRun.extraction.x, sandboxRun.extraction.y) < 90;
+      const ex = sandboxRun.extraction;
+      const inside = distance(player.x, player.y, ex.x, ex.y) < 90;
 
       sandboxRun.extractProgress = inside ? (sandboxRun.extractProgress || 0) + dt : 0;
 
       if (!inside) sandboxRun.extracting = false;
+      else {
+        // Beacon defense pulse keeps spawning bots from camping the pad.
+        sandboxRun.extractPulse = (sandboxRun.extractPulse ?? 1.2) - dt;
+        if (sandboxRun.extractPulse <= 0) {
+          sandboxRun.extractPulse = 1.6;
+          addRing(ex.x, ex.y, 24, 165, "rgba(255,214,107,0.8)", 0.45);
+          for (const enemy of enemies) {
+            if (enemy.dead || enemy.spawnTime > 0) continue;
+            if (distance(enemy.x, enemy.y, ex.x, ex.y) < 165) damageEnemy(enemy, 26 + sandboxRun.round * 8, ex.x, ex.y);
+          }
+        }
+      }
 
       if (sandboxRun.extractProgress >= 8) { finishSandboxRun(true); return; }
 
@@ -4174,47 +4998,19 @@
 
     sandboxRun.contactTime = Math.max(0, sandboxRun.contactTime - dt);
 
+    const previousEventTime = sandboxRun.eventTime;
     sandboxRun.eventTime = Math.max(0, sandboxRun.eventTime - dt);
+    if (previousEventTime > 0 && sandboxRun.eventTime <= 0) {
+      if (sandboxRun.event === "blackout") {
+        G.score += 400;
+        sandboxBuffs.overcharge = Math.max(sandboxBuffs.overcharge, 6);
+        addFloatText(player.x, player.y - 26, "BLACKOUT SURVIVED +400", "#ffd66b");
+      }
+    }
 
     sandboxRun.eventTimer -= dt;
 
-    if (sandboxRun.eventTimer <= 0) {
-
-      const events = ["supply", "elite", "surge", "blackout"].filter(e => e !== sandboxRun.event);
-
-      sandboxRun.event = events[randInt(0, events.length - 1)];
-
-      sandboxRun.eventTime = 12;
-
-      if (sandboxRun.event === "supply") {
-
-        const spot = findRunSpot(250, 450);
-
-        spawnPickup(spot.x, spot.y, "cache", "epic");
-
-        announce("SUPPLY DROP", "EPIC CACHE NEARBY", "amber");
-
-      } else if (sandboxRun.event === "elite") {
-
-        deploySandboxSquad(["elite"]);
-
-        announce("ELITE ARRIVAL", "ELITE BOT INBOUND", "danger");
-
-      } else if (sandboxRun.event === "surge") {
-
-        announce("TOWER SURGE", "WATCHTOWERS RECHARGE FASTER", "danger");
-
-      } else {
-
-        announce("POWER OUTAGE", "VISIBILITY REDUCED FOR 12 SECONDS", "amber");
-
-      }
-
-      sandboxRun.eventTimer = 35;
-
-    }
-
-
+    if (sandboxRun.eventTimer <= 0) triggerSandboxEvent();
 
   }
 
@@ -4333,11 +5129,11 @@
   function updateSandboxStatus() {
     const mission = sandboxRun.mission;
     const hints = {
-      defense: "Stay in the marked zone for 12s. Nearby bots slow progress.",
-      retrieval: mission.carrying ? "Bring the data to the delivery beacon." : "Reach the data beacon to collect it automatically.",
-      escort: mission.started ? "Lead the survey unit to the exit. Stay close to it." : "Reach the survey unit to activate it automatically."
+      defense: "Stay in the marked zone for 12s. Nearby bots slow the hold.",
+      retrieval: mission.carrying ? "Deliver the data to the teal beacon." : "Touch the data beacon to collect it, then deliver it.",
+      escort: mission.started ? "Lead the survey unit to the exit. Stay close to protect it." : "Touch the survey unit to activate the escort."
     };
-    const hintText = sandboxRun.extracting ? "Stay inside the extraction zone for 8s." :
+    const hintText = sandboxRun.extracting ? "Stay inside the extraction zone for 8s. The beacon repels nearby bots." :
       hints[mission.type] + (sandboxRun.extraction ? " Q switches tracking." : "");
     document.getElementById("touch-controls").classList.toggle("has-extraction", Boolean(sandboxRun.extraction));
     const displayHint = touchEnabled ? hintText.replace("Q switches tracking", "Track switches tracking") : hintText;
@@ -4347,7 +5143,7 @@
     const regionEl = document.getElementById("sandbox-region-label");
     regionEl.textContent = region;
     const title = document.querySelector(".obj-title");
-    const titleText = sandboxRun.extracting ? "Hold extraction zone" : MISSION_LABELS[mission.type];
+    const titleText = sandboxRun.extracting ? "Hold extraction zone" : sandboxRun.extraction && mission.done ? "Reach extraction" : MISSION_LABELS[mission.type];
     if (title.textContent !== titleText) title.textContent = titleText;
     const chips = [
       ["Lives", sandboxRun.lives, "lives"],
@@ -4355,9 +5151,15 @@
       ["Rank", currentRank().name, "rank"]
     ];
     if (mission.type === "defense") chips.push(["Hold", Math.floor(mission.progress) + "/12s", "accent"]);
+    if (mission.type === "retrieval" && mission.carrying) chips.push(["Data", "Carried", "accent"]);
     if (mission.type === "escort" && mission.started) chips.push(["Unit", Math.ceil(mission.unit.hp) + "%", "accent"]);
+    if (sandboxRun.extraction && !sandboxRun.extracting) chips.push(["Extract", "Ready", "accent"]);
     if (sandboxRun.extracting) chips.push(["Extract", Math.floor(sandboxRun.extractProgress || 0) + "/8s", "accent"]);
-    if (sandboxRun.eventTime > 0) chips.push([sandboxRun.event, Math.ceil(sandboxRun.eventTime) + "s", "event"]);
+    if ((sandboxRun.regionEventTime || 0) > 0) {
+      const label = REGION_EVENT_LABELS[sandboxRegion(player.x, player.y).pattern] || "REGION EVENT";
+      chips.push([label, Math.ceil(sandboxRun.regionEventTime) + "s", "event"]);
+    }
+    if (sandboxRun.eventTime > 0) chips.push([SANDBOX_EVENT_LABELS[sandboxRun.event] || sandboxRun.event, Math.ceil(sandboxRun.eventTime) + "s", "event"]);
     for (const [key, time] of Object.entries(sandboxBuffs)) {
       if (time > 0 && (key !== "shield" || shieldPoints > 0))
         chips.push([SANDBOX_POWERS[key].label, Math.ceil(time) + "s" + (key === "shield" ? " / " + Math.ceil(shieldPoints) : ""), "accent"]);
@@ -4436,7 +5238,10 @@
 
           if (circleBlocked(x, y, 24) || pickups.some(p => distance(x, y, p.x, p.y) < 65)) continue;
 
-          const type = SANDBOX_POWER_IDS[randInt(0, SANDBOX_POWER_IDS.length - 1)];
+          const gunOnField = pickups.some(p => SANDBOX_POWERS[p.type]?.gun);
+          const type = !gunOnField && Math.random() < GUN_DROP_CHANCE
+            ? "gun:" + GUN_DROPS[randInt(0, GUN_DROPS.length - 1)]
+            : SANDBOX_POWER_IDS[randInt(0, SANDBOX_POWER_IDS.length - 1)];
 
           spawnPickup(x, y, type);
 
@@ -4460,6 +5265,7 @@
 
   function startGame() {
     dismissBootScreen();
+    Media.dismissIntro();
     setControlsOpen(false);
 
     document.getElementById("run-panel").classList.add("is-hidden");
@@ -4593,6 +5399,7 @@
 
 
   function returnToMenu() {
+    Media.dismissIntro();
     setSandboxHud(false);
 
     document.getElementById("run-panel").classList.add("is-hidden");
@@ -4668,6 +5475,8 @@
       addShake(11);
 
       Sound.victory();
+
+      Media.playCue("cue-victory");
 
     } else {
 
@@ -4828,9 +5637,11 @@
   let bootTimer = null;
   function dismissBootScreen() {
     const screen = document.getElementById("boot-screen");
+    const wasHidden = screen ? screen.hidden : true;
     if (screen) screen.hidden = true;
     if (bootTimer !== null) window.clearTimeout(bootTimer);
     bootTimer = null;
+    if (!wasHidden) Media.playIntro();
   }
 
   function bindBootScreen() {
@@ -4848,8 +5659,42 @@
     document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", dismissBootScreen));
   }
 
+  function volumeControlPairs() {
+    return [
+      { input: document.getElementById("menu-volume"), output: document.getElementById("menu-volume-value") },
+      { input: document.getElementById("pause-volume"), output: document.getElementById("pause-volume-value") },
+    ];
+  }
+
+  function syncVolumeUI(value = Sound.getVolume()) {
+    const percent = Math.round(clamp(Number(value), 0, 1) * 100);
+    for (const { input, output } of volumeControlPairs()) {
+      if (input) {
+        input.value = String(percent);
+        input.setAttribute("aria-valuetext", percent + "%");
+      }
+      if (output) output.textContent = percent + "%";
+    }
+  }
+
+  function bindVolumeControls() {
+    for (const { input } of volumeControlPairs()) {
+      if (!input) continue;
+      input.addEventListener("input", () => {
+        const volume = Sound.setVolume(Number(input.value) / 100);
+        syncVolumeUI(volume);
+      });
+      input.addEventListener("change", () => {
+        Sound.init();
+        Sound.click();
+      });
+    }
+    syncVolumeUI();
+  }
+
   function bindConsoleUI() {
     document.getElementById("menu-sound-toggle").addEventListener("click", toggleSound);
+    bindVolumeControls();
     const botOptions = Array.from(document.querySelectorAll(".bot-options button"));
     function selectBot(id) {
       const bot = BOT_GUIDE[id];
@@ -5132,7 +5977,9 @@
 
         const direction = event.deltaY > 0 ? 1 : -1;
 
-        const nextIndex = (currentIndex + direction + loadout.length) % loadout.length;
+        const nextIndex = currentIndex < 0
+          ? (direction > 0 ? 0 : loadout.length - 1)
+          : (currentIndex + direction + loadout.length) % loadout.length;
 
         selectWeapon(loadout[nextIndex]);
 
@@ -5277,6 +6124,7 @@
 
 
     updateSoundButton();
+    syncVolumeUI();
 
   }
 
@@ -5383,11 +6231,10 @@
     if (G.state !== "playing" || G.end || !player || !loadout.includes(key) || player.weapon === key || (regionJammed && !(heatFallback && key===loadout[0]))) return;
 
     player.weapon = key;
+    if (bonusGun && key !== bonusGun.key) dropBonusGun();
 
     player.reloadTimer = 0;
-
     player.reloadTotal = 0;
-
     player.fireCooldown = Math.max(player.fireCooldown, 0.15);
 
     player.recoilVisual = 1;
@@ -5473,6 +6320,14 @@
   function handleEmptyMagazine() {
     const state=getWeaponState();
     if(state.mag>0) return;
+    if(bonusGun && player.weapon===bonusGun.key){
+      dropBonusGun();
+      if(regionJammed && player.weapon!==loadout[0]) selectWeapon(loadout[0],true);
+      const fallback=getWeaponState();
+      if(fallback.mag===0 && (fallback.reserve===Infinity || fallback.reserve>0)) startReload();
+      updateHud(true);
+      return;
+    }
     if(regionJammed && player.weapon!==loadout[0]){
       selectWeapon(loadout[0],true);
       if(getWeaponState().mag===0) startReload();
@@ -5576,6 +6431,13 @@
         dead: false,
 
         heavy: def.key === "shotgun",
+
+        splashRadius: def.splashRadius || 0,
+        splashDamage: (def.splashDamage || 0) * (G.mode === "sandbox" && sandboxBuffs.overcharge > 0 ? 1.5 : 1) *
+          (G.mode === "sandbox" ? 1 + equippedStats().damage : 1),
+        pierce: def.pierce || 0,
+        hitSet: def.pierce ? new Set() : null,
+        bounces: def.bounces || 0,
 
       });
 
@@ -5841,11 +6703,9 @@
       bullet.life -= dt;
 
       if (bullet.life <= 0) {
-
+        if (bullet.splashRadius) explodeRocket(bullet, bullet.x, bullet.y);
         bullet.dead = true;
-
         continue;
-
       }
 
 
@@ -5857,15 +6717,23 @@
       const hit = traceBullet(bullet, nextX, nextY);
 
       if (hit) {
-
+        const fromX = bullet.x, fromY = bullet.y;
         bullet.x = hit.x;
-
         bullet.y = hit.y;
-
         handleBulletHit(bullet, hit);
-
-        bullet.dead = true;
-
+        if (bullet.splashRadius) {
+          // Step back from the surface so the wall that was hit does not swallow the blast.
+          const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+          explodeRocket(bullet, hit.x - (bullet.vx / speed) * 8, hit.y - (bullet.vy / speed) * 8);
+          bullet.dead = true;
+        } else if (hit.type === "enemy" && bullet.pierce > 0) {
+          bullet.pierce -= 1;
+          bullet.hitSet.add(hit.object);
+        } else if (hit.type === "wall" && bullet.bounces > 0) {
+          bounceBullet(bullet, hit.object, fromX, fromY);
+        } else {
+          bullet.dead = true;
+        }
       } else {
 
         bullet.x = nextX;
@@ -5881,6 +6749,39 @@
   }
 
 
+
+  function bounceBullet(bullet, wall, fromX, fromY) {
+    const pad = bullet.radius * 0.5 + 0.5;
+    const fromSide = fromX <= wall.x - pad + 1 || fromX >= wall.x + wall.w + pad - 1;
+    if (fromSide) bullet.vx = -bullet.vx;
+    else bullet.vy = -bullet.vy;
+    const speed = Math.hypot(bullet.vx, bullet.vy) || 1;
+    bullet.x += (bullet.vx / speed) * 2;
+    bullet.y += (bullet.vy / speed) * 2;
+    bullet.bounces -= 1;
+  }
+
+  function explodeRocket(bullet, x, y) {
+    const radius = bullet.splashRadius;
+    addExplosion(x, y, 1.2);
+    addRing(x, y, 12, radius, "rgba(255,110,70,0.9)", 0.4);
+    // Full damage at the centre, half at the edge. Walls give cover.
+    const amount = d => bullet.splashDamage * (1 - 0.5 * Math.min(1, d / radius));
+    for (const enemy of enemies) {
+      if (enemy.dead || enemy.spawnTime > 0) continue;
+      const d = distance(x, y, enemy.x, enemy.y);
+      if (d < radius && lineOfSight(x, y, enemy.x, enemy.y)) damageEnemy(enemy, amount(d), x, y);
+    }
+    for (const tower of towers) {
+      if (!tower.alive) continue;
+      const d = Math.max(0, distance(x, y, tower.x, tower.y) - tower.radius);
+      if (d < radius) damageTower(tower, amount(d) * 0.6);
+    }
+    for (const wall of walls) {
+      if (wall.alive && wall.kind === "crate" && distance(x, y, wall.x + wall.w / 2, wall.y + wall.h / 2) < radius)
+        damageCrate(wall, bullet.splashDamage);
+    }
+  }
 
   function traceBullet(bullet, nextX, nextY) {
 
@@ -5965,8 +6866,7 @@
     if (bullet.team === "player") {
 
       for (const enemy of enemies) {
-
-        if (enemy.dead || enemy.spawnTime > 0) continue;
+        if (enemy.dead || enemy.spawnTime > 0 || bullet.hitSet?.has(enemy)) continue;
 
         const t = segmentCircleT(
 
@@ -6276,6 +7176,8 @@
 
     tower.flash = 0.09;
 
+    if (tower.hp > 0) updateBossPhase(tower);
+
     if (tower.hp <= 0) {
 
       tower.hp = 0;
@@ -6302,6 +7204,14 @@
       }
 
       G.score += 300;
+
+      if (sandboxRun && sandboxRun.event === "surge" && sandboxRun.eventTime > 0) {
+
+        G.score += 600;
+        spawnPickup(tower.x, tower.y - 80, "overcharge");
+        addFloatText(tower.x, tower.y - 105, "SURGE BREAK +600", "#ffd66b");
+
+      }
 
       spawnPickup(tower.x + 85, tower.y, "cache");
 
@@ -6449,6 +7359,14 @@
         G.score += 100;
 
         addFloatText(enemy.x, enemy.y - 30, "WEAK POINT +100", "#ffd66b");
+
+      }
+
+      if (enemy.type === "elite" && sandboxRun?.event === "elite" && sandboxRun.eventTime > 0) {
+
+        G.score += 500;
+        spawnPickup(enemy.x, enemy.y + 26, "gear", "rare");
+        addFloatText(enemy.x, enemy.y - 46, "ELITE BOUNTY +500 // RARE GEAR", "#ffd66b");
 
       }
 
@@ -9533,7 +10451,11 @@
 
       const rarity = LOOT_RARITIES[pickup.rarity] || LOOT_RARITIES.common;
 
-      if (pickup.type === "gear") {
+      if (power.gun) {
+
+        equipBonusGun(power.gun);
+
+      } else if (pickup.type === "gear") {
 
         offerGear(false, pickup.rarity);
 
@@ -9563,7 +10485,7 @@
         sandboxBuffs[pickup.type] = power.duration * rarity.power * (1 + equippedStats().pickup);
       }
 
-      addFloatText(pickup.x, pickup.y - 8, rarity.label.toUpperCase() + " " + power.label, rarity.color);
+      addFloatText(pickup.x, pickup.y - 8, (power.gun ? "" : rarity.label.toUpperCase() + " ") + power.label, power.gun ? power.color : rarity.color);
 
       addSparks(pickup.x, pickup.y, power.color, 9, 100);
 
@@ -10694,11 +11616,13 @@
 
     const state = getWeaponState();
 
-    if (force || lastHudState.weapon !== player.weapon) {
+    const tempKey = bonusGun?.key || null;
+
+    if (force || lastHudState.weapon !== player.weapon || lastHudState.tempKey !== tempKey) {
 
       dom.weaponName.textContent = def.name;
 
-      dom.weaponTag.textContent = def.tag;
+      dom.weaponTag.textContent = tempKey ? "TEMP · ONE MAG" : def.tag;
 
       dom.weaponSlots.forEach((slot) => {
 
@@ -10708,21 +11632,36 @@
 
       });
 
+      if (dom.bonusWeapon) {
+        const isTemp = Boolean(tempKey);
+        dom.bonusWeapon.classList.toggle("is-hidden", !isTemp);
+        dom.bonusWeapon.textContent = isTemp
+          ? `TEMP WEAPON · ${state.mag}/${def.magSize} ROUNDS · NO RESERVE · SWITCHING DISCARDS IT`
+          : "";
+        dom.bonusWeapon.closest(".weapon-panel")?.classList.toggle("is-temp", isTemp);
+      }
+
       lastHudState.weapon = player.weapon;
+
+      lastHudState.tempKey = tempKey;
 
     }
 
 
 
-    if (force || lastHudState.mag !== state.mag || lastHudState.reserve !== state.reserve) {
+    if (force || lastHudState.mag !== state.mag || lastHudState.reserve !== state.reserve || lastHudState.tempKey !== tempKey) {
 
       dom.ammoValue.textContent = String(state.mag);
 
-      dom.ammoReserve.textContent = state.reserve === Infinity ? "∞" : String(state.reserve);
+      dom.ammoReserve.textContent = tempKey ? "TEMP" : state.reserve === Infinity ? "∞" : String(state.reserve);
 
       lastHudState.mag = state.mag;
 
       lastHudState.reserve = state.reserve;
+
+      if (dom.bonusWeapon && tempKey) {
+        dom.bonusWeapon.textContent = `TEMP WEAPON · ${state.mag}/${def.magSize} ROUNDS · NO RESERVE · SWITCHING DISCARDS IT`;
+      }
 
     }
 
@@ -10742,7 +11681,12 @@
 
 
 
-    if (force || lastHudState.slotAmmo === undefined) {
+    const slotSignature = dom.weaponSlots.map((slot) => {
+      const weaponState = player.weapons[slot.dataset.weapon];
+      return weaponState ? `${weaponState.mag}/${weaponState.reserve}` : "none";
+    }).join("|");
+
+    if (force || lastHudState.slotAmmo !== slotSignature) {
 
       dom.weaponSlots.forEach((slot) => {
 
@@ -10753,7 +11697,7 @@
 
         if (label) {
 
-          label.textContent = weaponState.reserve === Infinity ? "∞" : String(weaponState.reserve);
+          label.textContent = `${weaponState.mag}/${weaponState.reserve === Infinity ? "∞" : weaponState.reserve}`;
 
         }
 
@@ -10767,7 +11711,7 @@
 
       });
 
-      lastHudState.slotAmmo = true;
+      lastHudState.slotAmmo = slotSignature;
 
     }
 
@@ -10981,7 +11925,18 @@
 
       }
 
-      if (G.mode === "sandbox" && LOOT_RARITIES[pickup.rarity]) {
+      if (power) {
+        context.font = "700 10px monospace"; context.textAlign = "center"; context.textBaseline = "middle";
+        context.lineWidth = 3; context.strokeStyle = "rgba(0,0,0,0.85)";
+        context.strokeText(power.label, 0, 25);
+        context.fillStyle = power.color; context.fillText(power.label, 0, 25);
+        if (power.gun) {
+          context.font = "700 8px monospace";
+          context.strokeText("TEMP · 1 MAG", 0, 37);
+          context.fillStyle = "#ffd66b"; context.fillText("TEMP · 1 MAG", 0, 37);
+        }
+      }
+      if (G.mode === "sandbox" && LOOT_RARITIES[pickup.rarity] && !power?.gun) {
 
         const tier = LOOT_RARITIES[pickup.rarity];
 
@@ -11310,6 +12265,12 @@
 
       const pulse = 0.5 + Math.sin(time * 2.4 + tower.pulse) * 0.5;
 
+      const variantKey = tower.variant && TOWER_VARIANTS[tower.variant] ? tower.variant : "burst";
+
+      const vdef = TOWER_VARIANTS[variantKey];
+
+      const accent = vdef.color;
+
       const x = tower.x;
 
       const y = tower.y;
@@ -11360,7 +12321,7 @@
 
 
 
-      context.strokeStyle = "rgba(255, 180, 94, 0.33)";
+      context.strokeStyle = hexToRgba(accent, 0.42);
 
       context.lineWidth = 3;
 
@@ -11422,11 +12383,11 @@
 
       const coreGradient = context.createRadialGradient(0, 0, 1, 0, 0, 32);
 
-      coreGradient.addColorStop(0, "rgba(255, 145, 93, 0.9)");
+      coreGradient.addColorStop(0, hexToRgba(accent, 0.92));
 
-      coreGradient.addColorStop(0.35, "rgba(167, 68, 44, 0.32)");
+      coreGradient.addColorStop(0.35, hexToRgba(accent, 0.3));
 
-      coreGradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      coreGradient.addColorStop(1, hexToRgba(accent, 0));
 
       context.fillStyle = coreGradient;
 
@@ -11454,6 +12415,120 @@
 
 
 
+      // Variant-specific silhouette cues around the chassis.
+
+      context.save();
+
+      if (variantKey === "boss") {
+
+        context.rotate(time * 0.35);
+
+        context.strokeStyle = hexToRgba(accent, 0.65);
+
+        context.lineWidth = 3;
+
+        context.setLineDash([18, 9]);
+
+        context.beginPath(); context.arc(0, 0, tower.radius + 17, 0, TAU); context.stroke();
+
+        context.setLineDash([]);
+
+        const phaseCount = tower.bossPhase || 1;
+
+        for (let k = 0; k < phaseCount; k += 1) {
+
+          const a = k * (TAU / 3) - Math.PI / 2;
+
+          context.fillStyle = accent;
+
+          context.beginPath(); context.arc(Math.cos(a) * (tower.radius + 32), Math.sin(a) * (tower.radius + 32), 4.5, 0, TAU); context.fill();
+
+        }
+
+      } else if (variantKey === "swarm") {
+
+        const pods = 6;
+
+        for (let k = 0; k < pods; k += 1) {
+
+          const a = k * TAU / pods + time * 0.25;
+
+          const px = Math.cos(a) * (tower.radius - 8), py = Math.sin(a) * (tower.radius - 8);
+
+          context.fillStyle = "#241a30"; context.strokeStyle = accent; context.lineWidth = 1.5;
+
+          context.beginPath();
+
+          for (let s = 0; s < 6; s += 1) { const ha = s * TAU / 6; const hx = px + Math.cos(ha) * 7, hy = py + Math.sin(ha) * 7; if (s === 0) context.moveTo(hx, hy); else context.lineTo(hx, hy); }
+
+          context.closePath(); context.fill(); context.stroke();
+
+        }
+
+      } else if (variantKey === "field") {
+
+        context.strokeStyle = hexToRgba(accent, 0.7); context.lineWidth = 2;
+
+        for (const r of [tower.radius - 12, tower.radius - 22]) { context.beginPath(); context.arc(0, 0, r, 0, TAU); context.stroke(); }
+
+        for (let k = 0; k < 4; k += 1) { const a = k * TAU / 4 + Math.PI / 4; context.fillStyle = accent; context.fillRect(Math.cos(a) * (tower.radius - 6) - 3, Math.sin(a) * (tower.radius - 6) - 3, 6, 6); }
+
+      } else if (variantKey === "air") {
+
+        context.save(); context.rotate(time * 0.7);
+
+        context.strokeStyle = hexToRgba(accent, 0.65); context.lineWidth = 2;
+
+        for (let k = 0; k < 3; k += 1) { const a = k * TAU / 3; context.beginPath(); context.arc(Math.cos(a) * (tower.radius - 15), Math.sin(a) * (tower.radius - 15), 5, 0, TAU); context.stroke(); }
+
+        context.restore();
+
+      } else if (variantKey === "pulse") {
+
+        context.save(); context.rotate(-time * 0.9);
+
+        context.strokeStyle = hexToRgba(accent, 0.55); context.lineWidth = 3;
+
+        for (let k = 0; k < 4; k += 1) { const a = k * TAU / 4; context.beginPath(); context.arc(0, 0, tower.radius - 14, a, a + 0.6); context.stroke(); }
+
+        context.restore();
+
+      } else if (variantKey === "long") {
+
+        context.fillStyle = hexToRgba(accent, 0.5);
+
+        context.beginPath(); context.moveTo(0, -tower.radius + 2); context.lineTo(tower.radius - 6, -tower.radius + 16); context.lineTo(0, -tower.radius + 18); context.closePath(); context.fill();
+
+        context.beginPath(); context.moveTo(0, tower.radius - 2); context.lineTo(tower.radius - 6, tower.radius - 16); context.lineTo(0, tower.radius - 18); context.closePath(); context.fill();
+
+      } else if (variantKey === "fire") {
+
+        for (let k = -1; k <= 1; k += 2) { context.fillStyle = hexToRgba("#ff6948", 0.5 + pulse * 0.25); context.beginPath(); context.ellipse(k * 20, tower.radius - 10, 8, 4, 0, 0, TAU); context.fill(); }
+
+      }
+
+      context.restore();
+
+
+
+      if (tower.phase === "charge") {
+
+        const chargeProgress = clamp(1 - tower.phaseTimer / Math.max(0.01, tower.chargeMax || 1), 0, 1);
+
+        context.strokeStyle = hexToRgba(accent, 0.9); context.lineWidth = 4;
+
+        context.beginPath(); context.arc(0, 0, tower.radius + 31, -Math.PI / 2, -Math.PI / 2 + TAU * chargeProgress); context.stroke();
+
+      } else if (tower.phase === "exposed") {
+
+        context.strokeStyle = "rgba(138, 255, 170, 0.85)"; context.lineWidth = 3; context.setLineDash([7, 6]);
+
+        context.beginPath(); context.arc(0, 0, tower.radius + 31, 0, TAU); context.stroke(); context.setLineDash([]);
+
+      }
+
+
+
       // Turret.
 
       context.save();
@@ -11462,23 +12537,95 @@
 
       context.translate(-tower.recoil * 8, 0);
 
+      const barrelColor = variantKey === "fire" ? "#ff8053" : variantKey === "air" ? "#ffb875" : variantKey === "swarm" ? "#d9a0ff" :
+        variantKey === "burst" ? "#ff986a" : variantKey === "pulse" ? "#70dfff" : variantKey === "long" ? "#ffd578" :
+        variantKey === "field" ? "#a995ff" : "#ff4058";
+
       context.fillStyle = "#0d1315";
 
-      context.fillRect(8, -8, 45, 16);
+      if (variantKey === "long") {
 
-      context.fillStyle = "#596766";
+        context.fillRect(8, -6, 64, 12);
 
-      context.fillRect(13, -6, 38, 4);
+        context.fillStyle = "#596766"; context.fillRect(12, -3, 58, 2); context.fillRect(12, 2, 58, 2);
 
-      context.fillRect(13, 2, 38, 4);
+        context.fillStyle = barrelColor; context.fillRect(68, -4, 5, 8);
 
-      context.fillStyle = "#1b2426";
+      } else if (variantKey === "burst") {
 
-      context.fillRect(49, -7, 10, 14);
+        for (const by of [-10, 0, 10]) { context.fillRect(8, by - 4, 42, 8); }
 
-      context.fillStyle = "rgba(255, 119, 77, 0.7)";
+        context.fillStyle = "#596766";
 
-      context.fillRect(57, -3, 4, 6);
+        for (const by of [-8, 2, 12]) context.fillRect(13, by - 1, 34, 2);
+
+        context.fillStyle = barrelColor; context.fillRect(47, -11, 4, 6); context.fillRect(47, -3, 4, 6); context.fillRect(47, 5, 4, 6);
+
+      } else if (variantKey === "field") {
+
+        context.fillRect(8, -7, 22, 14);
+
+        context.fillStyle = barrelColor; context.beginPath(); context.arc(34, 0, 6, 0, TAU); context.fill();
+
+        context.strokeStyle = hexToRgba(accent, 0.8); context.lineWidth = 2;
+
+        context.beginPath(); context.arc(0, 0, 42, 0, TAU); context.stroke();
+
+      } else if (variantKey === "air") {
+
+        context.fillRect(8, -7, 26, 14);
+
+        context.strokeStyle = barrelColor; context.lineWidth = 2.5;
+
+        context.beginPath(); context.arc(0, 0, 38, -0.8, 0.8); context.stroke();
+
+        context.beginPath(); context.moveTo(38, -14); context.lineTo(38, 14); context.stroke();
+
+      } else if (variantKey === "swarm") {
+
+        context.fillRect(8, -6, 36, 5); context.fillRect(8, 1, 36, 5);
+
+        context.fillStyle = barrelColor; context.fillRect(42, -7, 5, 5); context.fillRect(42, 2, 5, 5);
+
+        context.fillStyle = "#2a1d36"; context.beginPath(); context.arc(0, 0, 33, 0, TAU); context.fill();
+
+        context.strokeStyle = barrelColor; context.lineWidth = 2; context.stroke();
+
+      } else if (variantKey === "boss") {
+
+        context.fillRect(8, -11, 58, 9); context.fillRect(8, 2, 58, 9);
+
+        context.fillStyle = "#596766"; context.fillRect(13, -8, 48, 3); context.fillRect(13, 5, 48, 3);
+
+        context.fillStyle = barrelColor; context.fillRect(64, -12, 6, 11); context.fillRect(64, 1, 6, 11);
+
+      } else {
+
+        context.fillRect(8, -8, 45, 16);
+
+        context.fillStyle = "#596766";
+
+        context.fillRect(13, -6, 38, 4);
+
+        context.fillRect(13, 2, 38, 4);
+
+        context.fillStyle = "#1b2426";
+
+        context.fillRect(49, -7, 10, 14);
+
+        context.fillStyle = hexToRgba(barrelColor, 0.85);
+
+        context.fillRect(57, -3, 4, 6);
+
+        if (variantKey === "fire") {
+
+          context.fillStyle = hexToRgba("#ff6948", 0.55 + pulse * 0.3);
+
+          context.beginPath(); context.ellipse(60, 0, 5 + pulse * 3, 3.5, 0, 0, TAU); context.fill();
+
+        }
+
+      }
 
       context.fillStyle = "#2e3b3c";
 
@@ -11494,11 +12641,11 @@
 
       context.stroke();
 
-      context.fillStyle = "rgba(255, 150, 92, 0.9)";
+      context.fillStyle = hexToRgba(accent, 0.95);
 
       context.beginPath();
 
-      context.arc(9, 0, 3.2, 0, TAU);
+      context.arc(9, 0, 3.6, 0, TAU);
 
       context.fill();
 
@@ -11596,26 +12743,57 @@
 
 
 
-      if(G.mode==="campaign" && tower.variant==="boss"){
-        window.AssaultTerrain?.drawSymbol(context,4,0,0,48);
-        context.fillStyle="#ff6070";context.font="700 13px monospace";context.textAlign="center";
-        context.fillText("CITADEL OVERLORD",0,-tower.radius-30);
-      }
+      // Variant label, phase readout and boss health pips are readable in every mode.
 
-      if (G.mode === "sandbox" && tower.variant) {
+      if (tower.variant) {
 
-        const variant = TOWER_VARIANTS[tower.variant];
+        const variant = TOWER_VARIANTS[tower.variant] || vdef;
 
-        context.fillStyle = tower.phase === "exposed" ? "#8affaa" : variant.color;
+        const isBoss = tower.variant === "boss";
 
-        context.font = "700 11px monospace"; context.textAlign = "center";
+        const phase = tower.phase || "ready";
 
-        if(tower.variant==="boss") window.AssaultTerrain?.drawSymbol(context,4,0,0,46);
-        context.fillText(variant.label.toUpperCase(), 0, -tower.radius - 35);
+        const seconds = Math.max(0, tower.phaseTimer || 0).toFixed(1);
 
-        context.font = "600 9px monospace";
+        const phaseText = phase === "charge"
+          ? `CHARGING ${seconds}s`
+          : phase === "exposed"
+            ? (G.mode === "sandbox" ? `CORE EXPOSED ${seconds}s` : `RECOVERING ${seconds}s`)
+            : isBoss
+              ? `PHASE ${tower.bossPhase || 1}${(tower.bossPhase || 1) >= 3 ? " · ENRAGED" : ""}`
+              : `COOLDOWN ${seconds}s`;
 
-        context.fillText(tower.phase === "exposed" ? "CORE EXPOSED" : tower.phase.toUpperCase(), 0, -tower.radius - 23);
+        const statusColor = phase === "exposed" ? "#8affaa" : phase === "charge" ? "#ffd27a" : variant.color;
+
+        context.textAlign = "center";
+
+        if (isBoss) window.AssaultTerrain?.drawSymbol(context, 4, 0, 0, 46);
+
+        context.fillStyle = variant.color;
+
+        context.font = "700 12px monospace";
+
+        context.fillText(variant.label.toUpperCase(), 0, -tower.radius - 38);
+
+        context.fillStyle = statusColor;
+
+        context.font = "600 10px monospace";
+
+        context.fillText(phaseText, 0, -tower.radius - 25);
+
+        if (isBoss) {
+
+          const pips = 3, filled = tower.bossPhase || 1;
+
+          for (let k = 0; k < pips; k += 1) {
+
+            context.fillStyle = k < filled ? "#ff4058" : "rgba(255,255,255,0.2)";
+
+            context.fillRect(-19 + k * 14, -tower.radius - 18, 11, 3);
+
+          }
+
+        }
 
       }
 
@@ -14396,43 +15574,49 @@
 
       if (!tower.alive) continue;
 
-      const def = TOWER_VARIANTS[tower.variant];
+      const def = TOWER_VARIANTS[tower.variant] || TOWER_VARIANTS.burst;
 
       if (tower.phase === "charge") {
 
-        context.save();
-
-        context.strokeStyle = hexToRgba(def.color, 0.8);
-
-        context.fillStyle = hexToRgba(def.color, 0.12);
-
-        context.setLineDash([8, 6]);
-
-        context.lineWidth = 3;
-
-        context.beginPath();
-
-        if (["field","fire","air","boss"].includes(tower.variant)) {
-
-          context.arc(tower.lockX, tower.lockY, tower.variant === "air" ? 135 : 95, 0, TAU);
-
-          context.fill();
-
-        } else if (tower.variant === "pulse") {
-
-          context.arc(tower.x, tower.y, 85 + Math.max(0, 1.5 - tower.phaseTimer) * 80, 0, TAU);
-
+        const attack = tower.variant === "boss"
+          ? ["fire", "air", "swarm"][(tower.attackCycle || 0) % 3] : tower.variant;
+        const radius = towerHazardRadius(attack);
+        const progress = clamp(1 - tower.phaseTimer / Math.max(.01, tower.chargeMax || 1), 0, 1);
+        if (radius > 0) {
+          drawHazardTelegraph({ x: tower.lockX, y: tower.lockY, radius, timer: tower.phaseTimer,
+            max: tower.chargeMax || 1, type: attack }, def.color);
+        } else if (attack === "swarm") {
+          context.save();
+          context.strokeStyle = def.color; context.lineWidth = 3; context.setLineDash([8, 6]);
+          context.beginPath(); context.arc(tower.x, tower.y, tower.radius + 55, 0, TAU); context.fillStyle = hexToRgba(def.color, .12); context.fill(); context.stroke();
+          context.setLineDash([]);
+          context.fillStyle = def.color; context.font = "700 12px monospace"; context.textAlign = "center";
+          context.fillText("HIVE " + Math.max(0, tower.phaseTimer).toFixed(1) + "s", tower.x, tower.y - tower.radius - 42);
+          context.restore();
+        } else if (attack === "pulse") {
+          context.save();
+          context.strokeStyle = def.color; context.lineWidth = 3; context.setLineDash([8, 6]);
+          context.beginPath(); context.arc(tower.x, tower.y, tower.radius + 18 + progress * 110, 0, TAU); context.stroke();
+          context.setLineDash([]);
+          context.fillStyle = def.color; context.font = "700 12px monospace"; context.textAlign = "center";
+          context.fillText("PULSE " + Math.max(0, tower.phaseTimer).toFixed(1) + "s", tower.x, tower.y - tower.radius - 42);
+          context.restore();
         } else {
-
-          context.moveTo(tower.x, tower.y);
-
-          context.lineTo(tower.x + Math.cos(tower.lockAngle) * 1000, tower.y + Math.sin(tower.lockAngle) * 1000);
-
+          const offsets = attack === "burst" ? [-0.17, 0, 0.17] : [0];
+          context.save();
+          context.strokeStyle = hexToRgba(def.color, .75); context.lineWidth = attack === "long" ? 3 : 1.5;
+          context.setLineDash(attack === "long" ? [12, 6] : [7, 8]);
+          for (const off of offsets) {
+            const a = tower.lockAngle + off;
+            const len = tower.radius + 16 + 620 * progress;
+            context.beginPath(); context.moveTo(tower.x + Math.cos(a) * (tower.radius + 16), tower.y + Math.sin(a) * (tower.radius + 16));
+            context.lineTo(tower.x + Math.cos(a) * len, tower.y + Math.sin(a) * len); context.stroke();
+          }
+          context.setLineDash([]);
+          context.fillStyle = def.color; context.font = "700 12px monospace"; context.textAlign = "center";
+          context.fillText(towerAttackLabel(attack) + " " + Math.max(0, tower.phaseTimer).toFixed(1) + "s", tower.x, tower.y - tower.radius - 42);
+          context.restore();
         }
-
-        context.stroke();
-
-        context.restore();
 
       }
 
@@ -14444,28 +15628,7 @@
       context.fill();context.stroke();context.restore();
     }
 
-    for (const hazard of sandboxHazards) {
-
-      context.save();
-
-      context.fillStyle = "rgba(180,120,255,0.2)";
-
-      context.strokeStyle = hazard.type === "fire" ? "#ff7440" : hazard.type === "air" ? "#ffb875" : "#c185ff";
-
-      context.lineWidth = 3;
-
-      context.beginPath(); context.arc(hazard.x, hazard.y, hazard.radius, 0, TAU); context.fill(); context.stroke();
-
-      context.beginPath(); context.arc(hazard.x, hazard.y, hazard.radius * clamp(1 - hazard.timer / hazard.max, 0, 1), 0, TAU); context.stroke();
-      if(hazard.type) {
-        context.fillStyle=hazard.type==="fire"?"#ff9a62":"#ffd19a";
-        context.font="700 12px monospace";context.textAlign="center";
-        context.fillText((hazard.type==="fire"?"CINDER":"SKYFALL")+" "+hazard.timer.toFixed(1)+"s",hazard.x,hazard.y-hazard.radius-8);
-      }
-
-      context.restore();
-
-    }
+    for (const hazard of sandboxHazards) drawHazardTelegraph(hazard);
 
     for (const site of sandboxSites) {
 
@@ -14912,13 +16075,29 @@
 
           mode: G.mode,
 
+          media: Media.state(),
+
+          volume: Sound.getVolume(),
+
+          muted: Sound.isMuted(),
+
+          hazards: sandboxHazards.map(h => ({ x: h.x, y: h.y, radius: h.radius, timer: h.timer, max: h.max, type: h.type })),
+
           sandbox: G.mode === "sandbox" ? { difficulty: sandboxDifficulty, run: sandboxRun ? { round: sandboxRun.round, kills: sandboxRun.kills, lives: sandboxRun.lives, relay: sandboxRun.relay,
 
             relayDone: sandboxRun.relayDone, extraction: sandboxRun.extraction, extracting: sandboxRun.extracting,
 
             mission: { ...sandboxRun.mission, unit: { x: sandboxRun.mission.unit.x, y: sandboxRun.mission.unit.y, hp: sandboxRun.mission.unit.hp } },
 
-            region: sandboxRun.currentRegion, burnTime: sandboxRun.burnTime || 0, rocks: walls.filter(w => w.kind === "rock").length, gear: { ...sandboxRun.gear }, discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size } : null, shots: { ...sandboxFireCounts }, buffs: { ...sandboxBuffs }, pickups: pickups.map(p => ({ type: p.type, x: p.x, y: p.y })) } : null,
+            region: sandboxRun.currentRegion, burnTime: sandboxRun.burnTime || 0, rocks: walls.filter(w => w.kind === "rock").length, gear: { ...sandboxRun.gear }, discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size,
+
+            event: sandboxRun.event, eventTime: sandboxRun.eventTime, eventTimer: sandboxRun.eventTimer,
+
+            regionEventTimer: sandboxRun.regionEventTimer || 0, regionEventTime: sandboxRun.regionEventTime || 0, regionEventPattern: sandboxRun.regionEventPattern || null,
+
+            extractProgress: sandboxRun.extractProgress || 0, extractPulse: sandboxRun.extractPulse ?? null, lastMissionReward: sandboxRun.lastMissionReward || "",
+
+            recentSpawns: (sandboxDirector.recentSpawns || []).map(s => ({ angle: s.angle, time: s.time })) } : null, shots: { ...sandboxFireCounts }, buffs: { ...sandboxBuffs }, pickups: pickups.map(p => ({ type: p.type, x: p.x, y: p.y, rarity: p.rarity, life: p.life })) } : null,
 
           hp: player ? player.hp : null,
 
@@ -14928,13 +16107,13 @@
 
           enemies: enemies.filter((enemy) => !enemy.dead).length,
 
-          towers: towers.map((tower) => ({ id: tower.id, hp: tower.hp, alive: tower.alive })),
+          towers: towers.map((tower) => ({ id: tower.id, hp: tower.hp, maxHp: tower.maxHp, alive: tower.alive, variant: tower.variant || null, phase: tower.phase || null, phaseTimer: tower.phaseTimer, attackCycle: tower.attackCycle || 0, bossPhase: tower.bossPhase || 1, enraged: Boolean(tower.enraged), lockX: tower.lockX, lockY: tower.lockY, radius: tower.radius })),
 
           enemyList: enemies
 
             .filter((enemy) => !enemy.dead)
 
-            .map((enemy) => ({ x: Math.round(enemy.x), y: Math.round(enemy.y), hp: enemy.hp, type: enemy.type,
+            .map((enemy) => ({ x: Math.round(enemy.x), y: Math.round(enemy.y), hp: enemy.hp, maxHp: enemy.maxHp, type: enemy.type,
 
               squad: enemy.squadId, goal: enemy.goal, deploying: enemy.spawnTime > 0 })),
 
@@ -14944,7 +16123,11 @@
 
           player: player
 
-            ? { x: player.x, y: player.y, aim: player.aim, firing: mouse.down, weapon: player.weapon, mag: player.weapons[player.weapon].mag }
+            ? { x: player.x, y: player.y, aim: player.aim, firing: mouse.down, weapon: player.weapon, mag: player.weapons[player.weapon].mag,
+
+                reserve: player.weapons[player.weapon].reserve, bonusGun: bonusGun ? bonusGun.key : null,
+
+                weapons: Object.fromEntries(Object.entries(player.weapons).map(([k, v]) => [k, { mag: v.mag, reserve: v.reserve }])) }
 
             : null,
 
@@ -15096,6 +16279,140 @@
 
         tickExtraction: (dt) => updateRunObjectives(dt),
 
+        tickSandboxTowers: (dt) => updateSandboxTowers(dt),
+
+        tickBullets: (dt) => updateBullets(Math.max(0, Number(dt) || 0)),
+
+        bulletList: () => bullets.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, bounces: b.bounces, pierce: b.pierce,
+
+          splashRadius: b.splashRadius, life: b.life, dead: b.dead })),
+
+        aimAtWorld: (x, y) => {
+
+          if (!player || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+
+          player.aim = Math.atan2(y - player.y, x - player.x);
+
+          mouse.x = x - camera.x;
+
+          mouse.y = y - camera.y;
+
+          mouse.inside = true;
+
+          return player.aim;
+
+        },
+
+        spawnSandboxPickup: (type, x, y, rarity = "common") => {
+
+          if (G.mode !== "sandbox" || !player || !type) return false;
+
+          spawnPickup(Number.isFinite(x) ? x : player.x, Number.isFinite(y) ? y : player.y, String(type), rarity);
+
+          return true;
+
+        },
+
+        setSandboxEvent: (name, seconds = 12) => {
+
+          if (G.mode !== "sandbox" || !sandboxRun) return false;
+
+          if (name === "") { sandboxRun.event = ""; sandboxRun.eventTime = 0; sandboxRun.eventTimer = 35; return true; }
+
+          if (!(name in SANDBOX_EVENT_LABELS)) return false;
+
+          sandboxRun.event = name; sandboxRun.eventTime = seconds; sandboxRun.eventTimer = 35;
+
+          return true;
+
+        },
+
+        triggerSandboxEvent: (name) => {
+
+          if (G.mode !== "sandbox" || !sandboxRun) return false;
+
+          return triggerSandboxEvent(name);
+
+        },
+
+        deploySandboxSquad: (types = ["grunt"]) => {
+
+          if (G.mode !== "sandbox" || !sandboxRun) return null;
+
+          const valid = (Array.isArray(types) ? types : [types]).filter(type => ENEMY_DEFS[type]);
+
+          if (!valid.length) return null;
+
+          const deployed = deploySandboxSquad(valid);
+
+          return deployed ? { id: deployed.id, x: deployed.point.x, y: deployed.point.y, members: valid.length } : null;
+
+        },
+
+        triggerRegionEvent: () => {
+
+          if (G.mode !== "sandbox" || !sandboxRun) return null;
+
+          if (!sandboxRun.currentRegion) updateRegionalSites(0);
+
+          sandboxRun.regionEventTimer = 0;
+
+          updateRegionalSites(0.02);
+
+          updateSandboxStatus();
+
+          return { pattern: sandboxRun.regionEventPattern, time: sandboxRun.regionEventTime, region: sandboxRun.currentRegion };
+
+        },
+
+        setExtraction: (x, y, extracting = false) => {
+
+          if (G.mode !== "sandbox" || !sandboxRun) return null;
+
+          const point = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : findFreeNear(player, 300, 500);
+
+          sandboxRun.extraction = { x: point.x, y: point.y };
+
+          sandboxRun.extracting = Boolean(extracting);
+
+          sandboxRun.extractProgress = 0;
+
+          sandboxRun.extractPulse = 0;
+
+          updateSandboxStatus();
+
+          return { ...sandboxRun.extraction };
+
+        },
+
+        completeSandboxMission: () => {
+
+          if (G.mode !== "sandbox" || G.state !== "playing" || !sandboxRun?.mission || sandboxRun.mission.done) return null;
+
+          completeMission();
+
+          return { state: G.state, reward: sandboxRun.lastMissionReward || "", tier: sandboxRun.rewardTier || null };
+
+        },
+
+        probeMedia: async (id) => {
+
+          const slot = await Media.probe(String(id || ""));
+
+          return slot ? { id: slot.id, path: slot.path, kind: slot.kind } : null;
+
+        },
+
+        grantBonusGun: (key) => {
+
+          if (G.mode !== "sandbox" || !player || !WEAPONS[key] || !GUN_DROPS.includes(key)) return false;
+
+          equipBonusGun(key);
+
+          return true;
+
+        },
+
         setEscortUnit: (x, y) => { if (sandboxRun?.mission) Object.assign(sandboxRun.mission.unit, { x, y }); },
 
         damageTower: (index, amount) => {
@@ -15177,11 +16494,20 @@
         campaign: () => ({stage:campaignStage, mission:campaignMission ? {...campaignMission} : null,
           heat:regionHeat,jammed:regionJammed,region:currentTerrain()?.name,loadout:[...loadout]}),
         tickCampaign: (dt) => updateCampaignMission(dt),
+        tickCampaignTowers: (dt) => updateCampaignTowers(Math.max(0, Number(dt) || 0)),
         tickTerrain: (dt) => updateTerrainEffects(dt),
         career: () => ({...career,rank:currentRank().name}),
         finishSandbox: () => { if(G.mode==="sandbox") finishSandboxRun(false); },
-        setMagazine: (amount) => { if (player) getWeaponState().mag = Math.max(0, Math.floor(amount)); },
-        setAmmo: (mag,reserve) => { if(player){const a=getWeaponState();a.mag=mag;a.reserve=reserve;} },
+        setMagazine: (amount) => {
+          if (!player) return;
+          player.reloadTimer = 0; player.reloadTotal = 0; player.fireCooldown = 0; player.emptyTimer = 0;
+          getWeaponState().mag = Math.max(0, Math.floor(amount));
+        },
+        setAmmo: (mag,reserve) => {
+          if (!player) return;
+          player.reloadTimer = 0; player.reloadTotal = 0; player.fireCooldown = 0; player.emptyTimer = 0;
+          const a = getWeaponState(); a.mag = mag; a.reserve = reserve;
+        },
         fire: () => tryFire(),
 
       };
