@@ -338,17 +338,17 @@ try {
     const panelVisible = !panel.classList.contains('is-hidden');
     const title = document.getElementById('run-title').textContent;
     const sub = document.getElementById('run-subtitle').textContent;
-    buttons[buttons.length - 1]?.title && document.querySelectorAll('#run-actions .run-option')[buttons.length - 1].click();
+    document.querySelectorAll('#run-actions .run-option')[2]?.click();
     const after = V.snapshot();
     return { state, panelVisible, title, sub, buttons,
-      afterState: after.state, afterHidden: panel.classList.contains('is-hidden') };
+      afterState: after.state, afterHidden: panel.classList.contains('is-hidden'), afterMod: after.sandbox.run.weaponMod };
   })()`);
-  check(gearPickup.state === 'gear' && gearPickup.panelVisible && gearPickup.title === 'EQUIPMENT CACHE' && /Rare equipment/.test(gearPickup.sub),
-    'gear pickup opens equipment cache panel on contact');
-  check(gearPickup.buttons.length === 4 && gearPickup.buttons.slice(0, 3).every(b => /^(WEAPON|ARMOR|UTILITY) \//.test(b.desc)) &&
-    /Keep current equipment/.test(gearPickup.buttons[3].title),
-    'gear cache offers one weapon, armor and utility choice plus keep option');
-  check(gearPickup.afterState === 'playing' && gearPickup.afterHidden, 'declining gear cache returns to play');
+  check(gearPickup.state === 'gear' && gearPickup.panelVisible && gearPickup.title === 'WEAPON CACHE' && /Choose one weapon tune/.test(gearPickup.sub),
+    'gear pickup opens the weapon cache choice panel on contact');
+  check(gearPickup.buttons.length === 3 && gearPickup.buttons.every(b => /\+|less|tighter/.test(b.desc)),
+    'weapon cache offers three tradeoff upgrades without a passive keep option');
+  check(gearPickup.afterState === 'playing' && gearPickup.afterHidden && gearPickup.afterMod?.weapon,
+    'choosing a weapon mod installs it for the run and closes the cache');
 
   const mission = await evalJS(`(() => {
     const V = __IRON_VEIL__; const out = {};

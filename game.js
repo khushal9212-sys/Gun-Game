@@ -842,7 +842,7 @@
     ammo: { label: "AMMO", symbol: "A", color: "#ffb565" },
 
     cache: { label: "SUPPLY CACHE", symbol: "C", color: "#ffeb86" },
-    gear: { label: "GEAR CACHE", symbol: "E", color: "#c69aff" },
+    gear: { label: "WEAPON CACHE", symbol: "W", color: "#c69aff" },
     shield: { label: "SHIELD", symbol: "◇", color: "#a89cff", duration: 14 },
     support: { label: "SUPPORT DRONES", symbol: "N", color: "#78efb0", duration: 20 },
     laser: { label: "LASER", symbol: "L", color: "#ff72df", duration: 10 },
@@ -1430,6 +1430,10 @@
   let sandboxFireFields = [];
 
   let sandboxChoice = [];
+
+  let sandboxWeaponCacheChoices = [];
+
+  let weaponCacheChoiceOpen = false;
 
 
 
@@ -3559,6 +3563,8 @@
 
       eventTimer: 35, eventTime: 0, gear: {}, mission: null, missionDeck: [], discovered: new Set(),
 
+      weaponMod: null,
+
       lastContact: null, contactTime: 0, event: "", extracted: false, currentRegion: null,
 
       regionEventTimer: 0, regionEventTime: 0, regionEventPattern: null, extractPulse: 0
@@ -3576,6 +3582,10 @@
     sandboxDirector = { nextId: 0, deployTimer: 2, squads: new Map(), recentSpawns: [] };
 
     gearRewardAdvances = false;
+
+    weaponCacheChoiceOpen = false;
+
+    sandboxWeaponCacheChoices = [];
 
     setupSandboxRegions();
 
@@ -4663,6 +4673,8 @@
 
     gearRewardAdvances = advance;
 
+    weaponCacheChoiceOpen = false;
+
     G.state = "gear";
 
     const candidates = RUN_GEAR.filter(g => sandboxRun.gear[g.slot]?.id !== g.id);
@@ -4731,6 +4743,60 @@
 
       rewardLine + tier.label + " equipment. One item per slot; two items from the same set grant a bonus. Rarity increases item stats.", actions);
 
+  }
+
+  function weaponCacheMod(key) {
+    const name = WEAPONS[key]?.name || key.toUpperCase();
+    if (key === "smg") return {
+      weapon: key, title: "Overdrive / SMG", text: "+30% fire rate · 15% less damage per round",
+      fire: 0.30, damage: -0.15, reserveScale: 1
+    };
+    if (key === "shotgun") return {
+      weapon: key, title: "Breacher / Shotgun", text: "+30% pellet damage · 25% less reserve ammo",
+      fire: 0, damage: 0.30, reserveScale: 0.75
+    };
+    return {
+      weapon: key, title: "Stabilizer / " + name, text: "45% tighter spread · 10% less damage",
+      fire: 0, damage: -0.10, spreadScale: 0.55, reserveScale: 1
+    };
+  }
+
+  function offerWeaponCache(rarity = "rare") {
+    if (!sandboxRun) return;
+    weaponCacheChoiceOpen = true;
+    gearRewardAdvances = false;
+    sandboxWeaponCacheChoices = loadout.slice(0, 3).map(weaponCacheMod);
+    sandboxRun.rewardTier = rarity;
+    G.state = "gear";
+    const current = sandboxRun.weaponMod;
+    const actions = sandboxWeaponCacheChoices.map((mod, index) => ({
+      title: `${index + 1} - ${mod.title}`,
+      text: `${mod.text}${current ? ` · Replaces ${current.title}` : " · Run-long"}`,
+      run: () => chooseWeaponCache(index)
+    }));
+    showRunPanel("WEAPON CACHE", "Choose one weapon tune. It replaces your current cache upgrade for this run.", actions);
+  }
+
+  function chooseWeaponCache(index) {
+    if (!weaponCacheChoiceOpen || G.state !== "gear" || !sandboxWeaponCacheChoices[index]) return;
+    const next = sandboxWeaponCacheChoices[index];
+    const previous = sandboxRun.weaponMod;
+    for (const key of loadout) {
+      const reserve = player.weapons[key]?.reserve;
+      if (reserve === Infinity || reserve == null) continue;
+      let adjusted = reserve;
+      if (previous?.weapon === key) adjusted /= previous.reserveScale || 1;
+      if (next.weapon === key) adjusted *= next.reserveScale || 1;
+      player.weapons[key].reserve = Math.max(0, Math.round(adjusted));
+    }
+    sandboxRun.weaponMod = next;
+    weaponCacheChoiceOpen = false;
+    sandboxWeaponCacheChoices = [];
+    document.getElementById("run-panel").classList.add("is-hidden");
+    G.state = "playing";
+    lastFrame = performance.now();
+    updateHud(true);
+    announce("CACHE INSTALLED", next.title.toUpperCase(), "teal");
   }
 
 
@@ -5814,7 +5880,11 @@
 
         event.preventDefault();
 
-        if (!event.repeat) chooseRunUpgrade(Number(code.slice(-1)) - 1);
+        if (!event.repeat) {
+          const index = Number(code.slice(-1)) - 1;
+          if (weaponCacheChoiceOpen) chooseWeaponCache(index);
+          else chooseRunUpgrade(index);
+        }
 
         return;
 
@@ -6407,6 +6477,9 @@
 
     const state = getWeaponState();
 
+    const cacheMod = G.mode === "sandbox" && sandboxRun?.weaponMod?.weapon === def.key
+      ? sandboxRun.weaponMod : null;
+
 
 
     if(state.mag<=0){
@@ -6418,7 +6491,7 @@
 
     const terrainSpread = currentTerrain()?.pattern === "D"
       ? (G.mode==="sandbox" && sandboxRun.regionEventTime>0 ? 4 : 2.6) : 1;
-    const spread = def.spread * movingPenalty * terrainSpread;
+    const spread = def.spread * (cacheMod?.spreadScale || 1) * movingPenalty * terrainSpread;
 
     const muzzleDistance = 25;
 
@@ -6433,7 +6506,7 @@
 
 
     if (G.mode === "sandbox" && sandboxBuffs.laser > 0) {
-      fireSandboxLaser(def.damage);
+      fireSandboxLaser(def.damage * (1 + (cacheMod?.damage || 0)));
     } else for (let i = 0; i < def.pellets; i += 1) {
 
       const triangle = Math.random() + Math.random() - 1;
@@ -6458,7 +6531,7 @@
 
         radius: def.bulletRadius,
 
-        damage: def.damage * (G.mode === "sandbox" && sandboxBuffs.overcharge > 0 ? 1.5 : 1) *
+        damage: def.damage * (1 + (cacheMod?.damage || 0)) * (G.mode === "sandbox" && sandboxBuffs.overcharge > 0 ? 1.5 : 1) *
 
           (G.mode === "sandbox" ? 1 + equippedStats().damage : 1),
 
@@ -6473,7 +6546,7 @@
         heavy: def.key === "shotgun",
 
         splashRadius: def.splashRadius || 0,
-        splashDamage: (def.splashDamage || 0) * (G.mode === "sandbox" && sandboxBuffs.overcharge > 0 ? 1.5 : 1) *
+        splashDamage: (def.splashDamage || 0) * (1 + (cacheMod?.damage || 0)) * (G.mode === "sandbox" && sandboxBuffs.overcharge > 0 ? 1.5 : 1) *
           (G.mode === "sandbox" ? 1 + equippedStats().damage : 1),
         pierce: def.pierce || 0,
         hitSet: def.pierce ? new Set() : null,
@@ -6488,6 +6561,8 @@
     state.mag -= 1;
 
     player.fireCooldown = (60 / def.rpm) * (G.mode === "sandbox" && sandboxBuffs.rapid > 0 ? 0.65 : 1) /
+
+      (1 + (cacheMod?.fire || 0)) /
 
       (G.mode === "sandbox" ? Math.max(0.5, 1 + equippedStats().fire) : 1);
 
@@ -10479,6 +10554,11 @@
 
   }
 
+  function reservePickupScale(key) {
+    return G.mode === "sandbox" && sandboxRun?.weaponMod?.weapon === key
+      ? sandboxRun.weaponMod.reserveScale || 1 : 1;
+  }
+
 
 
   function collectPickup(pickup) {
@@ -10502,7 +10582,7 @@
 
       } else if (pickup.type === "gear") {
 
-        offerGear(false, pickup.rarity);
+        offerWeaponCache(pickup.rarity);
 
       } else if (pickup.type === "cache") {
 
@@ -10514,7 +10594,7 @@
 
         for (const key of loadout) {
 
-          if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += Math.ceil(WEAPONS[key].magSize * 2 * rarity.power);
+          if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += Math.ceil(WEAPONS[key].magSize * 2 * rarity.power * reservePickupScale(key));
 
         }
 
@@ -10522,7 +10602,7 @@
 
         for (const key of loadout) {
 
-          if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += WEAPONS[key].magSize;
+          if (player.weapons[key].reserve !== Infinity) player.weapons[key].reserve += Math.ceil(WEAPONS[key].magSize * reservePickupScale(key));
 
         }
 
@@ -10538,7 +10618,7 @@
 
     } else if (pickup.type === "ammo") {
       for(const key of loadout) if(player.weapons[key].reserve!==Infinity)
-        player.weapons[key].reserve+=WEAPONS[key].magSize*2;
+        player.weapons[key].reserve+=Math.ceil(WEAPONS[key].magSize*2*reservePickupScale(key));
       addFloatText(pickup.x,pickup.y-8,"+ AMMO","#ffd483");
     } else if (pickup.type === "medkit") {
 
@@ -10555,7 +10635,7 @@
     } else {
 
       for(const key of loadout) if(player.weapons[key].reserve!==Infinity)
-        player.weapons[key].reserve+=Math.ceil(WEAPONS[key].magSize*.8);
+        player.weapons[key].reserve+=Math.ceil(WEAPONS[key].magSize*.8*reservePickupScale(key));
 
       addFloatText(pickup.x, pickup.y - 8, "+ AMMO", "#ffd483");
 
@@ -16134,7 +16214,7 @@
 
             mission: { ...sandboxRun.mission, unit: { x: sandboxRun.mission.unit.x, y: sandboxRun.mission.unit.y, hp: sandboxRun.mission.unit.hp } },
 
-            region: sandboxRun.currentRegion, burnTime: sandboxRun.burnTime || 0, rocks: walls.filter(w => w.kind === "rock").length, gear: { ...sandboxRun.gear }, discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size,
+            region: sandboxRun.currentRegion, burnTime: sandboxRun.burnTime || 0, rocks: walls.filter(w => w.kind === "rock").length, gear: { ...sandboxRun.gear }, weaponMod: sandboxRun.weaponMod, weaponCacheChoices: sandboxWeaponCacheChoices.map(mod => mod.title), discovered: [...sandboxRun.discovered], squads: sandboxDirector.squads.size,
 
             event: sandboxRun.event, eventTime: sandboxRun.eventTime, eventTimer: sandboxRun.eventTimer,
 
@@ -16319,6 +16399,8 @@
         },
 
         testGearCache: () => { spawnPickup(player.x, player.y, "gear", "epic"); collectPickup(pickups[pickups.length - 1]); },
+
+        chooseWeaponCache,
 
         tickMission: (dt) => updateMission(dt),
 

@@ -77,6 +77,8 @@ Carry three configured weapons. The standard first slot is the M9, which has unl
 
 Sandbox can drop temporary weapons. A temporary gun has one magazine and is discarded when switched away or emptied. A pickup matching a carried weapon instead restocks it. Temporary weapon status and ammo appear in the weapon HUD.
 
+Weapon caches pause play for a quick choice of one of three run-long, weapon-specific mods. A new cache replaces the previous mod; ammo crates remain direct ammo pickups. The SMG Overdrive trades shot damage for firing speed, the shotgun Breacher trades reserve ammo for pellet damage, and the Stabilizer trades damage for tighter spread on the selected other weapon.
+
 The arsenal includes spread, automatic, heavy and special weapons. Havoc uses splash damage, Lance Rail pierces targets, and Ricochet Rifle bounces off walls.
 
 Towers include burst, field, pulse, sentinel, cinder, skyfall and hive variants. Their warnings and recovery windows make attacks readable. The Citadel Overlord cycles through fire, airstrike and swarm attacks and accelerates at roughly 66% and 33% health.
