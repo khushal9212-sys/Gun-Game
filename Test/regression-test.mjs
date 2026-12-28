@@ -806,17 +806,20 @@ try {
   await send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/index.html?debug=1` });
   const navigated = await waitFor('typeof __IRON_VEIL__ !== "undefined" && location.protocol === "http:"', 10000);
   check(navigated, 'page reloads from local HTTP server with debug API');
-  await evalJS('document.getElementById("boot-screen")?.click()');
   const manifestLoaded = await waitFor('__IRON_VEIL__.snapshot().media.manifest === true', 4000);
   check(manifestLoaded, 'HTTP page loads optional media manifest');
   const introStarted = await waitFor(`document.getElementById('intro-overlay').dataset.state === 'playing' &&
     document.getElementById('intro-video').readyState >= 2`, 12000);
-  check(introStarted, 'supplied muted intro plays in the real game overlay');
+  check(introStarted, 'intro starts automatically as the game opens');
   const introDetails = await evalJS(`(() => { const v=document.getElementById('intro-video');
     return {duration:v.duration, width:v.videoWidth, height:v.videoHeight,
-      visible:!document.getElementById('intro-overlay').classList.contains('is-hidden')}; })()`);
-  check(introDetails.duration>=7 && introDetails.width>0 && introDetails.height>0 && introDetails.visible,
+      visible:!document.getElementById('intro-overlay').classList.contains('is-hidden'),
+      bootVisible:!document.getElementById('boot-screen').hidden}; })()`);
+  check(introDetails.duration>=7 && introDetails.width>0 && introDetails.height>0 && introDetails.visible && introDetails.bootVisible,
     `intro metadata and overlay dimensions are valid (${introDetails.width}x${introDetails.height}, ${introDetails.duration.toFixed(2)}s)`);
+  await evalJS('document.getElementById("boot-screen")?.click()');
+  check(await evalJS('document.getElementById("intro-video").muted === false'),
+    'starting interaction enables the intro video audio');
   await evalJS('document.getElementById("intro-skip").click()');
   check(await evalJS('document.getElementById("intro-overlay").classList.contains("is-hidden")'),
     'intro skip button closes video cleanly');

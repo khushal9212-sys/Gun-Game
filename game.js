@@ -2043,6 +2043,8 @@
 
     let activeIntroClose = null;
 
+    let introAudioAllowed = false;
+
     let cueTimer = null;
 
     const probes = new Map();
@@ -2115,6 +2117,12 @@
 
     }
 
+    function enableIntroAudio() {
+      introAudioAllowed = true;
+      const video = document.getElementById("intro-video");
+      if (video) video.muted = false;
+    }
+
     async function playIntro() {
 
       if (introPlayed) return false;
@@ -2173,7 +2181,15 @@
 
       const onKey = () => { if (!closed) close(); };
 
-      const onPointer = event => { if (!closed && event.target !== skip) close(); };
+      const onPointer = event => {
+        if (closed || event.target === skip) return;
+        if (video.muted) {
+          video.muted = false;
+          video.volume = 1;
+          return;
+        }
+        close();
+      };
 
       activeIntroClose = close;
 
@@ -2189,7 +2205,7 @@
 
       overlay.setAttribute("aria-hidden", "false");
 
-      video.muted = true;
+      video.muted = !introAudioAllowed;
 
       video.playsInline = true;
 
@@ -2217,7 +2233,18 @@
 
           limit = window.setTimeout(close, maxMs);
 
-        }).catch(close);
+        }).catch(() => {
+          if (closed) return;
+          // Browsers reject audible autoplay until the player interacts. Start
+          // the picture immediately, then let that first tap enable its audio.
+          video.muted = true;
+          video.play().then(() => {
+            if (closed) return;
+            if (guard) window.clearTimeout(guard);
+            overlay.dataset.state = "playing";
+            limit = window.setTimeout(close, maxMs);
+          }).catch(close);
+        });
 
       } catch (error) { close(); }
 
@@ -2293,7 +2320,7 @@
 
     return {
 
-      loadManifest, probe, playIntro, dismissIntro, regionCue, playCue,
+      loadManifest, probe, playIntro, dismissIntro, enableIntroAudio, regionCue, playCue,
 
       state: () => ({ manifest: Boolean(manifest), introPlayed, introOpen: Boolean(activeIntroClose) }),
 
@@ -5681,16 +5708,19 @@
   function bindBootScreen() {
     const screen = document.getElementById("boot-screen");
     if (!screen) return;
+    Media.loadManifest();
+    Media.playIntro();
     const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 650 : 1800;
     bootTimer = window.setTimeout(dismissBootScreen, duration);
-    screen.addEventListener("click", dismissBootScreen);
+    screen.addEventListener("click", () => { Media.enableIntroAudio(); dismissBootScreen(); });
     window.addEventListener("keydown", event => {
       if (!screen.hidden) {
         if (["Enter", "Space", "Escape"].includes(event.code)) { event.preventDefault(); event.stopImmediatePropagation(); }
+        Media.enableIntroAudio();
         dismissBootScreen();
       }
     }, true);
-    document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", dismissBootScreen));
+    document.querySelectorAll(".operation-card").forEach(button => button.addEventListener("click", () => { Media.enableIntroAudio(); dismissBootScreen(); }));
   }
 
   function volumeControlPairs() {
